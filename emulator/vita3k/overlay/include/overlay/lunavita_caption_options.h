@@ -21,6 +21,17 @@ struct CaptionOptions {
     std::atomic<bool> dialogue{true}, menu{false};
 #ifdef LUNAVITA_UNIVERSAL
     CoverState cover;
+    static constexpr int default_wait=110;
+    std::atomic<int> wait_ms{default_wait};
+    static int slider_wait(int x) {
+        return (std::clamp(x,196,516)-196+4)/8*5;
+    }
+    static int read_wait(std::istream &in) {
+        std::string key;
+        int value;
+        if (in>>key>>value && key=="wait-ms" && value>=0 && value<=200) return value;
+        return default_wait;
+    }
 #endif
 
     CaptionOptions() {
@@ -43,6 +54,7 @@ struct CaptionOptions {
             CoverView saved;
             saved.box.load(settings);
             cover.apply(saved);
+            wait_ms=read_wait(settings);
 #endif
         }
     }

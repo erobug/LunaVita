@@ -36,6 +36,9 @@ class UniversalTests(unittest.TestCase):
             for i in range(8):
                 with Image.open(folder/f'cover{i}.png') as image:
                     self.assertEqual(image.size,(800,88) if i<6 else (480,44))
+            for i in range(4):
+                with Image.open(folder/f'wait{i}.png') as image:
+                    self.assertEqual(image.size,(800,54))
 
     def test_decode(self):
         record=struct.pack('<II8I80f',17,1,10,12,0,4,2,1,2,0,*([0]*80))+bytes(120)

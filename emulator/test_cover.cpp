@@ -6,6 +6,18 @@
 
 int main(int argc,char **argv) {
     using namespace lunavita;
+    assert(CaptionOptions::slider_wait(0)==0);
+    assert(CaptionOptions::slider_wait(276)==50);
+    assert(CaptionOptions::slider_wait(372)==110);
+    assert(CaptionOptions::slider_wait(960)==200);
+    for (auto bad: {"", "wait-ms -1", "wait-ms 201", "other 0"}) {
+        std::istringstream input(bad);
+        assert(CaptionOptions::read_wait(input)==110);
+    }
+    for (int i=0;i<=200;i+=5) {
+        std::istringstream input("wait-ms "+std::to_string(i));
+        assert(CaptionOptions::read_wait(input)==i);
+    }
     Cover c;
     assert(!c.covers(c.x,c.y,20,20));
     c.mode=1;
@@ -61,6 +73,7 @@ int main(int argc,char **argv) {
         std::ostringstream persisted;
         control.box.save(persisted);
         assert(second+"\n"==persisted.str());
+        assert(opts.wait_ms.load()==CaptionOptions::read_wait(config));
         assert(!control.picking && !control.edit && !control.hidden);
     }
 }

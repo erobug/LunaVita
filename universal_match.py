@@ -292,7 +292,7 @@ def watch(folder,reader,inspect,running,selected=0):
     candidates=[]
     reply=None
     while running():
-        time.sleep(.035)
+        time.sleep(.005)
         choice=selection() if inspect else None
         try:
             stamp=path.stat().st_mtime_ns

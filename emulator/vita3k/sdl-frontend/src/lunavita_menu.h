@@ -23,6 +23,14 @@ class FontMenu {
 #ifdef LUNAVITA_UNIVERSAL
     Cover saved_cover;
     CoverDrag cover_drag;
+    int saved_wait=CaptionOptions::default_wait;
+    bool sliding=false;
+
+    void set_wait(int value) {
+        caption_options().wait_ms=value;
+        panel->notice=0;
+        panel->refresh();
+    }
 
     void set_cover(CoverView view) {
         caption_options().cover.apply(view);
@@ -64,6 +72,12 @@ class FontMenu {
         float scale=std::min(w/960.f,h/544.f);
         int x=int(std::lround((px-w/2.f)/scale+480)),y=int(std::lround((py-h/2.f)/scale+272));
         if (motion || up) {
+            if (sliding) {
+                if (up || (e.motion.state&SDL_BUTTON_LMASK))
+                    set_wait(CaptionOptions::slider_wait(x));
+                if (up || !(e.motion.state&SDL_BUTTON_LMASK)) sliding=false;
+                return true;
+            }
             if (!cover_drag.op) return view.picking;
             if (up || (e.motion.state&SDL_BUTTON_LMASK)) {
                 box=cover_drag.update(x,y);
@@ -87,6 +101,15 @@ class FontMenu {
                 }
             }
             set_cover(view);
+            return true;
+        }
+        if (!view.edit && x>=80 && x<880 && y>=248 && y<302) {
+            if (x>=184 && x<=528) {
+                sliding=true;
+                set_wait(CaptionOptions::slider_wait(x));
+            } else if (x>=620 && x<=694) set_wait(0);
+            else if (x>=702 && x<=776) set_wait(50);
+            else if (x>=784 && x<=858) set_wait(CaptionOptions::default_wait);
             return true;
         }
         if (!view.hidden && x>=80 && x<880 && y>=158 && y<246) {
@@ -142,6 +165,7 @@ class FontMenu {
             out << ids.at(v.font) << ' ' << v.size << ' ' << v.x << ' ' << v.y << ' ' << v.nx << ' ' << v.ny << '\n';
 #ifdef LUNAVITA_UNIVERSAL
             o.cover.read().box.save(out);
+            out<<"wait-ms "<<o.wait_ms.load()<<'\n';
 #endif
             out.close();
             std::error_code ec;
@@ -158,6 +182,8 @@ class FontMenu {
 #ifdef LUNAVITA_UNIVERSAL
         o.cover.apply(CoverView{save ? o.cover.read().box : saved_cover});
         cover_drag.op=0;
+        if (!save) o.wait_ms=saved_wait;
+        sliding=false;
 #endif
         dragging = false;
         wait_release = true;
@@ -276,6 +302,7 @@ class FontMenu {
             initial = caption_options().read();
 #ifdef LUNAVITA_UNIVERSAL
             saved_cover=caption_options().cover.read().box;
+            saved_wait=caption_options().wait_ms.load();
 #endif
             caption_options().menu = true;
         }

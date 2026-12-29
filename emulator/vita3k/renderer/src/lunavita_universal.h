@@ -77,7 +77,7 @@ struct UniversalLayer final : ::overlay::overlay {
         int width=(canvas.w*v.size+30)/60, height=(canvas.h*v.size+30)/60;
         int x=sample ? (960-width)/2 : r.x+(opt.dialogue ? v.x : v.nx);
         // Leave the font sample below both rows of F8 controls.
-        int y=sample ? 259 : r.y+(opt.dialogue ? v.y : v.ny);
+        int y=sample ? 313 : r.y+(opt.dialogue ? v.y : v.ny);
         ::overlay::image_view view;
         view.set_size(width,height);
         view.set_pos(std::clamp(x,0,960-width),std::clamp(y,0,544-height));
@@ -134,9 +134,9 @@ struct Universal {
         if (!(in>>r.id>>r.serial>>r.mode>>r.x>>r.y>>r.w>>r.h>>count) ||
             r.id!=sequence || r.mode<1 || r.mode>2 || r.x<0 || r.y<0 ||
             r.w<=0 || r.h<=0 || r.w>960 || r.h>544 || r.x>960-r.w || r.y>544-r.h ||
-            count<2 || count>draws.size()) return {};
+            count<2 || count>previous.size()) return {};
         for (unsigned i=0,k;i<count;i++) {
-            if (!(in>>k) || k>=draws.size() || !r.selected.insert(k).second) return {};
+            if (!(in>>k) || k>=previous.size() || !r.selected.insert(k).second) return {};
         }
         unsigned len;
         if (!(in>>len) || len>96 || (r.mode==2 && len==0)) return {};
@@ -145,6 +145,22 @@ struct Universal {
             r.text.push_back(char32_t(c));
         }
         return r;
+    }
+    // Check the reply once, before suppressing any draw on this frame.
+    // Use the published frame's bounds, since this frame is still being built.
+    void latch() {
+        auto now=Clock::now();
+        if (now>=poll) {
+            auto r=read();
+            if (r.id && r.serial>last_serial) {
+                last_serial=r.serial;
+                deadline=now+std::chrono::milliseconds(1800);
+                active=std::move(r);
+            }
+            const bool urgent=!active.id && now-change<std::chrono::milliseconds(500);
+            poll=now+std::chrono::milliseconds(urgent ? 3 : 35);
+        }
+        if (active.id && now>=deadline) active={};
     }
 };
 
@@ -223,6 +239,7 @@ inline bool caption_draw(const renderer::Context *ctx,const MemState &mem,Ptr<co
         }
     c.key=key;
     if (k>=u.previous.size() || key!=u.previous[k]) u.changed=true;
+    if (!k && !u.changed && u.sent) u.latch();
     // A reply can suppress only the same ordered draw on a subsequent frame.
     return !u.changed && u.active.mode==2 && u.active.selected.contains(k);
 }
@@ -254,7 +271,10 @@ inline void caption_frame(overlay::display_manager *manager) {
             u.active={};
             u.previous.clear();
             for (const auto &c:u.draws) u.previous.push_back(c.key);
-        } else if (!u.sent && now-u.change>=std::chrono::milliseconds(110)) {
+        }
+        const auto wait=std::chrono::milliseconds(caption_options().wait_ms.load());
+        // Zero delay publishes the first complete candidate list immediately.
+        if (u.sequence && !u.sent && !u.overflow && now-u.change>=wait) {
             u.publish();
             u.poll=now;
         }
@@ -265,20 +285,11 @@ inline void caption_frame(overlay::display_manager *manager) {
             if (u.active.mode==2) caption_options().dialogue=u.active.y>=544/2;
             layer->needs_redraw=true;
             LOG_INFO("Universal: frame group {} mode {} draws {}",u.sequence,u.active.mode,u.active.selected.size());
+            if (u.active.mode==2)
+                LOG_INFO("Universal: wait {} ms, group {} to caption {} ms",wait.count(),u.sequence,
+                    std::chrono::duration_cast<std::chrono::milliseconds>(now-u.change).count());
         }
         layer->visible=u.active.mode!=0 || caption_options().cover.read().box.mode==2;
-        // Latch a decision only for the NEXT frame. Remember the last
-        // heartbeat even on expiry so a dead worker cannot reactivate it.
-        if (u.sent && now>=u.poll) {
-            u.poll=now+std::chrono::milliseconds(35);
-            auto r=u.read();
-            if (r.id && r.serial>u.last_serial) {
-                u.last_serial=r.serial;
-                u.deadline=now+std::chrono::milliseconds(1800);
-                u.active=std::move(r);
-            }
-        }
-        if (u.active.id && now>=u.deadline) u.active={};
     } else layer->visible=layer->reply.mode!=0 || caption_options().cover.read().box.mode==2;
     u.order=0; u.changed=false; u.overflow=false;
     u.draws.clear();

@@ -121,3 +121,15 @@ def cover_menu(folder):
         draw.rounded_rectangle((0,0,479,43),12,fill=BG,outline='#50657e')
         draw.text((240,22),text,font=fonts.ui(17,True),fill=MINT if i==6 else '#ffb5aa',anchor='mm')
         image.save(folder/f'cover{i}.png')
+    for i in range(4):
+        image=Image.new('RGBA',(800,54))
+        draw=ImageDraw.Draw(image)
+        draw.rounded_rectangle((0,0,799,53),16,fill=BG,outline='#50657e')
+        draw.text((60,27),'识别等待',font=fonts.ui(17,True),fill=MINT,anchor='mm')
+        draw.rectangle((116,25,436,28),fill='#50657e')
+        draw.text((512,27),'ms',font=fonts.ui(16),fill=MUTED,anchor='mm')
+        for j,name in enumerate(('极速','均衡','稳定')):
+            left=540+82*j
+            draw.rounded_rectangle((left,10,left+74,44),8,fill=MINT if i==j else BUTTON)
+            draw.text((left+37,27),name,font=fonts.ui(16,True),fill=BG if i==j else WHITE,anchor='mm')
+        image.save(folder/f'wait{i}.png')

@@ -23,6 +23,7 @@ struct FontPanel final : ::overlay::overlay {
     std::unique_ptr<Image> failed;
 #ifdef LUNAVITA_UNIVERSAL
     std::vector<std::unique_ptr<Image>> covers;
+    std::vector<std::unique_ptr<Image>> waits;
 #endif
     std::atomic<int> selected{ 0 };
     std::atomic<int> notice{ 0 };
@@ -46,6 +47,8 @@ struct FontPanel final : ::overlay::overlay {
 #ifdef LUNAVITA_UNIVERSAL
             for (int i=0;i<8;++i)
                 covers.push_back(load(dir / ("cover"+std::to_string(i)+".png")));
+            for (int i=0;i<4;++i)
+                waits.push_back(load(dir / ("wait"+std::to_string(i)+".png")));
 #endif
         } else {
             saved = load(dir / "saved.png");
@@ -97,6 +100,21 @@ struct FontPanel final : ::overlay::overlay {
             result.add(chip.get_compiled());
             number(c.w,752,false,173);
             number(c.h,824,false,173);
+            if (!control.edit) {
+                const int ms=opt.wait_ms.load();
+                draw(waits[ms==0?0:ms==50?1:ms==110?2:3].get(),80,248);
+                number(ms,556,false,263);
+                auto bar=[&](int x,int y,int w,int h) {
+                    ::overlay::overlay_element part;
+                    part.set_pos(x,y);
+                    part.set_size(w,h);
+                    part.back_color={.54f,.94f,.85f,1.f};
+                    result.add(part.get_compiled());
+                };
+                int width=ms*8/5;
+                if (width) bar(196,273,width,4);
+                bar(190+width,264,12,22);
+            }
 #endif
             if (notice < 0)
                 draw(failed.get(),100,118);
