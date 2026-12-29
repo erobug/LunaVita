@@ -40,7 +40,13 @@ struct QrCanvas final : ::overlay::image_info_base {
 
     void open(const std::filesystem::path &folder, int count, int initial) {
         lines.open(folder/"qr-lines.bin");
-        std::ifstream list(folder/"qr-fonts.txt");
+        open_fonts(folder/"qr-fonts.txt",count,initial);
+        LOG_INFO("LunaVita QR index {} captions, canvas {} bytes",lines.total,
+            pixels.size()+mask.size()+outline.size());
+    }
+
+    void open_fonts(const std::filesystem::path &path, int count, int initial) {
+        std::ifstream list(path);
         std::string line;
         while (std::getline(list,line)) {
             if (!line.empty() && line.back()=='\r')
@@ -55,8 +61,6 @@ struct QrCanvas final : ::overlay::image_info_base {
         outline.resize(w*h);
         try { select(initial); }
         catch (const std::exception &) { select(0); }
-        LOG_INFO("LunaVita QR index {} captions, canvas {} bytes",lines.total,
-            pixels.size()+mask.size()+outline.size());
     }
 
     static bool closing(char32_t c) {

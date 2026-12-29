@@ -8,6 +8,7 @@ LunaVita 是面向 Windows 的独立 Vita3K 翻译工具。可让游戏原生绘
 
 | 模式 | 构建参数 | 使用说明 |
 |---|---|---|
+| Universal 实验 | `--universal` | [从 GXM 字形识别日文，查库后覆盖正文](docs/UNIVERSAL.md) |
 | QuinRose 透明字幕 | `--qr-subtitles` | [全库索引，按场景加载，F8 实时调节](docs/QR-SUBTITLES.md) |
 | QuinRose 原生回填 | `--menu` | [生成独立会话，游戏负责排版](translator/docs/RUNTIME.md) |
 | MAGES 开场字幕 | `--subtitles` | [PCSG01183 透明字幕实验](docs/SUBTITLES.md) |
@@ -30,6 +31,7 @@ LunaVita 是面向 Windows 的独立 Vita3K 翻译工具。可让游戏原生绘
 
 ## 新游戏与通用取词
 
+- [Universal](Run-Universal.cmd) 直接启动便携环境中的游戏，按渲染坐标重组字形，匹配后显示透明字幕。未知游戏可先用[观察模式](Run-Universal-Inspect.cmd)高亮候选区域。支持范围和实测限制见 [Universal 说明](docs/UNIVERSAL.md)。
 - [QuinRose 透明字幕](docs/QR-SUBTITLES.md) 会索引全剧本，按场景加载译文。可启动 [Alice](Run-Subtitles-Alice.cmd) 和 [源氏恋絵巻](Run-Subtitles-Genji.cmd)，按 F8 实时调节字体、字号和位置。[Crimson Empire](Run-Subtitles-CrimsonEmpire.cmd) 和 [12ji](Run-Subtitles-12ji.cmd) 已通过离线验证。
 - [透明字幕实验](docs/SUBTITLES.md) 使用独立的 [PCSG01183 字幕启动器](Run-Subtitles-MemoriesOff.cmd)。进入已翻译的开场对白后按 F8，可以实时移动字幕、更换字体和调整字号。
 - [PCSG01183 跨引擎实测](docs/MPK.md) 使用 MAGES 的 MPK 脚本和字库。双击 [Run-MPK-MemoriesOff.cmd](Run-MPK-MemoriesOff.cmd) 可查看本机自建 SQLite 的开场中文样例。
@@ -88,7 +90,7 @@ Alice 和源氏恋絵巻启动时检查本机 SQLite，库有变化时重建会�
 python -m pip install -r requirements.txt
 New-Item -ItemType Directory -Force local/bin
 python -B prepare_emulator.py ..\Vita3K
-python -B -m unittest test_launcher test_font_menu test_capture test_mages test_subtitles test_qr_subtitles -v
+python -B -m unittest test_launcher test_font_menu test_capture test_mages test_subtitles test_qr_subtitles test_universal -v
 Push-Location translator
 python -B -m unittest discover -s runtime -v
 Pop-Location

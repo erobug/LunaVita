@@ -3,9 +3,12 @@ import subprocess
 import sys
 from prepare_emulator import ROOT, DEST, REV, git, main
 
+universal = '--universal' in sys.argv
+if universal:
+    sys.argv.remove('--universal')
 menu = '--menu' in sys.argv
 qr_subtitles = '--qr-subtitles' in sys.argv
-subtitles = '--subtitles' in sys.argv or qr_subtitles
+subtitles = '--subtitles' in sys.argv or qr_subtitles or universal
 if qr_subtitles:
     sys.argv.remove('--qr-subtitles')
 if '--subtitles' in sys.argv:
@@ -23,6 +26,8 @@ build = source/'build/pr1-own'
 out = ROOT/('build/subtitles' if subtitles else 'build/mpk' if mpk else 'build/menu' if menu else 'build/capture')
 if qr_subtitles:
     out = ROOT/'build/qr-subtitles'
+if universal:
+    out = ROOT/'build/universal'
 out.mkdir(exist_ok=True)
 commands = subprocess.check_output(['ninja', '-f', 'build-Release.ninja', '-t', 'commands', 'Vita3K.exe'],
                                    cwd=build, encoding='utf8').splitlines()
@@ -33,12 +38,16 @@ paths = ['sdl-frontend/src/session.cpp', 'renderer/src/renderer.cpp', 'io/src/io
 if subtitles:
     paths = ['renderer/src/scene.cpp', 'renderer/src/state_set.cpp', 'renderer/src/renderer.cpp',
              'sdl-frontend/src/session.cpp', 'io/src/io.cpp']
+if universal:
+    paths.remove('io/src/io.cpp')  # Do not link the virtual translation sessions.
 for path in paths:
     src = DEST/'vita3k'/path
     old = source/'vita3k'/path.replace('lunavita_ocr.cpp', 'batch.cpp')
     cmd = next(c for c in commands if c.endswith(' -c '+str(old)))
     opts = cmd.split('" ', 1)[1].split('/showIncludes')[0].replace('/GL ', '')
     obj = out/(src.stem+'.obj')
+    if universal:
+        opts += ' /DLUNAVITA_UNIVERSAL'
     rsp = obj.with_suffix('.rsp')
     rsp.write_text(opts+f' /I"{source}/external/miniz" /Fo"{obj}" /c "{src}"', encoding='utf8')
     subprocess.run(['cl.exe', '@'+str(rsp)], cwd=build, check=True)
@@ -54,6 +63,11 @@ if subtitles:
     exe = ROOT/'local/bin/Vita3K-Subtitles.exe'
 if qr_subtitles:
     exe = ROOT/'local/bin/Vita3K-QR-Subtitles.exe'
+if universal:
+    exe = ROOT/'local/bin/Vita3K-Universal.exe'
+    subprocess.run(['cl.exe','/nologo','/std:c++20','/EHsc','/O2','/utf-8',
+                    '/Fo:'+str(out/'ocr.obj'),'/Fe:'+str(exe.parent/'LunaVita-OCR.exe'),
+                    str(ROOT/'emulator/universal_ocr.cpp')],cwd=out,check=True)
 subprocess.run(['link.exe', '/nologo', '@'+str(rsp), '/out:'+str(exe), '/implib:'+str(out/'capture.lib'),
                 '/machine:x64', '/INCREMENTAL:NO', '/subsystem:windows', '/LTCG', '/MANIFEST:EMBED',
                 '/MANIFESTINPUT:'+str(DEST/'vita3k/Windows.manifest')], cwd=build, check=True)

@@ -13,6 +13,7 @@ OVERLAY = ROOT/'emulator'
 FILES = ('vita3k/overlay/include/overlay/lunavita_panel.h', 'vita3k/sdl-frontend/src/lunavita_menu.h',
          'vita3k/overlay/include/overlay/lunavita_caption_options.h',
          'vita3k/renderer/src/lunavita_subtitles.h',
+         'vita3k/renderer/src/lunavita_universal.h',
          'vita3k/renderer/src/lunavita_qr_marker.h',
          'vita3k/renderer/src/lunavita_qr_lines.h',
          'vita3k/renderer/src/lunavita_qr_canvas.h',
@@ -69,7 +70,7 @@ def main():
         target = DEST/'vita3k/modules'/module/(module+'.cpp')
         if target.resolve() != target:
             raise RuntimeError(f'Redirected module: {target}')
-    for name in ('capture', 'ocr', 'menu', 'subtitles'):
+    for name in ('capture', 'ocr', 'menu', 'subtitles', 'uniform'):
         patch = ['git', 'apply', '--directory=build/Vita3K', 'emulator/'+name+'.patch']
         if subprocess.run(patch + ['--reverse', '--check'], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
             subprocess.run(patch, cwd=ROOT, check=True)

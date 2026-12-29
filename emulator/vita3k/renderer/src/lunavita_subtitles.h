@@ -18,6 +18,9 @@
 #include <set>
 #include <vector>
 
+#ifdef LUNAVITA_UNIVERSAL
+#include "lunavita_universal.h"
+#else
 namespace lunavita {
 struct Caption {
     int order;
@@ -249,3 +252,4 @@ inline void caption_frame(overlay::display_manager *manager) {
     layer->needs_redraw = true;
 }
 } // namespace lunavita
+#endif

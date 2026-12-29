@@ -1,0 +1,12 @@
+--- a/vita3k/renderer/src/state_set.cpp
++++ b/vita3k/renderer/src/state_set.cpp
+@@ -116,6 +116,9 @@
+     const bool is_vertex = helper.pop<bool>();
+     const int block_num = helper.pop<int>();
+     const std::uint32_t size = helper.pop<std::uint32_t>();
++#ifdef LUNAVITA_UNIVERSAL
++    if (is_vertex) lunavita::observe_uniform(render_context,mem,data,size,block_num);
++#endif
+ 
+     renderer::ShaderProgram *program = is_vertex ? reinterpret_cast<ShaderProgram *>(render_context->record.vertex_program.get(mem)->renderer_data.get())
+                                                  : reinterpret_cast<ShaderProgram *>(render_context->record.fragment_program.get(mem)->renderer_data.get());

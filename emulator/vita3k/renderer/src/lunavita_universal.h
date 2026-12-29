@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <array>
+#include <chrono>
+#include <cstring>
+#include <bit>
+
+// Independent of game scripts, archive decoders and tagged glyphs.
+namespace lunavita {
+struct Candidate {
+    uint32_t w,h,format,indices,order,vp,fp,block;
+    std::array<float,64> uniform;
+    std::array<float,16> vertices;
+    std::vector<uint8_t> mask;
+    uint64_t key;
+};
+struct Response {
+    unsigned id=0,serial=0;
+    int mode=0,x=0,y=0,w=0,h=0;
+    std::set<unsigned> selected;
+    std::u32string text;
+};
+
+struct UniversalLayer final : ::overlay::overlay {
+    QrCanvas canvas;
+    Response reply;
+    std::u32string painted;
+    ::overlay::compiled_resource get_compiled() override {
+        ::overlay::compiled_resource result;
+        const auto &opt=caption_options();
+        auto v=opt.read();
+        auto &r=reply;
+        if (r.mode==1 && !opt.menu) {
+            ::overlay::overlay_element box;
+            box.set_pos(r.x,r.y);
+            box.set_size(r.w,r.h);
+            box.back_color={0.04f,0.92f,0.72f,0.36f};
+            result.add(box.get_compiled());
+            return result;
+        }
+        const bool sample=r.mode!=2;
+        if (sample && !opt.menu) return result;
+        std::u32string text=sample ? U"LunaVita \u5b57\u5e55\u9884\u89c8" : r.text;
+        if (canvas.active!=v.font && canvas.requested!=v.font) {
+            canvas.requested=v.font;
+            try { canvas.select(v.font); painted.clear(); }
+            catch (...) { LOG_WARN("Universal font unavailable"); }
+        }
+        if (painted!=text) { canvas.paint(text); painted=text; }
+        int width=(canvas.w*v.size+30)/60, height=(canvas.h*v.size+30)/60;
+        int x=sample ? (960-width)/2 : r.x+(opt.dialogue ? v.x : v.nx);
+        int y=sample ? 174 : r.y+(opt.dialogue ? v.y : v.ny);
+        ::overlay::image_view view;
+        view.set_size(width,height);
+        view.set_pos(std::clamp(x,0,960-width),std::clamp(y,0,544-height));
+        view.set_raw_image(&canvas);
+        result.add(view.get_compiled());
+        return result;
+    }
+};
+
+struct Universal {
+    struct State {
+        uint32_t addr=0,w=0,h=0,stride=0,step=1,format=0,block=0;
+        std::array<float,64> uniform{};
+    };
+    std::map<const void *,State> states;
+    std::filesystem::path folder;
+    std::vector<Candidate> draws;
+    std::vector<uint64_t> previous;
+    using Clock=std::chrono::steady_clock;
+    Clock::time_point deadline{},poll{},change{};
+    Response active;
+    unsigned sequence=0, order=0, last_serial=0;
+    bool changed=false,sent=false,failed=false,overflow=false;
+    Universal() {
+#ifdef _WIN32
+        auto dir=_wgetenv(L"LUNAVITA_UNIVERSAL");
+#else
+        auto dir=std::getenv("LUNAVITA_UNIVERSAL");
+#endif
+        if (dir && *dir) folder=dir;
+    }
+    void publish() {
+        std::ofstream out(folder/"frame.part",std::ios::binary|std::ios::trunc);
+        auto write=[&](const void *p,size_t size){out.write(static_cast<const char *>(p),size);};
+        uint32_t header[]={sequence,uint32_t(draws.size())};
+        write(header,sizeof(header));
+        for (const auto &c:draws) {
+            uint32_t desc[]={c.w,c.h,c.format,c.indices,c.order,c.vp,c.fp,c.block};
+            write(desc,sizeof(desc));
+            write(c.uniform.data(),sizeof(c.uniform));
+            write(c.vertices.data(),sizeof(c.vertices));
+            write(c.mask.data(),c.mask.size());
+        }
+        out.close();
+        if (!out) return;
+        std::error_code ec;
+        std::filesystem::rename(folder/"frame.part",folder/"frame.bin",ec);
+        sent=!ec;
+    }
+    Response read() {
+        Response r;
+        std::ifstream in(folder/"reply.txt");
+        unsigned count;
+        if (!(in>>r.id>>r.serial>>r.mode>>r.x>>r.y>>r.w>>r.h>>count) ||
+            r.id!=sequence || r.mode<1 || r.mode>2 || r.x<0 || r.y<0 ||
+            r.w<=0 || r.h<=0 || r.w>960 || r.h>544 || r.x>960-r.w || r.y>544-r.h ||
+            count<2 || count>draws.size()) return {};
+        for (unsigned i=0,k;i<count;i++) {
+            if (!(in>>k) || k>=draws.size() || !r.selected.insert(k).second) return {};
+        }
+        unsigned len;
+        if (!(in>>len) || len>96 || (r.mode==2 && len==0)) return {};
+        for (unsigned i=0,c;i<len;i++) {
+            if (!(in>>c) || c<32 || c>0x10ffff || (c>=0xd800 && c<=0xdfff)) return {};
+            r.text.push_back(char32_t(c));
+        }
+        return r;
+    }
+};
+
+inline Universal &universal() {
+    static Universal u;
+    return u;
+}
+inline void observe_uniform(const void *ctx,const MemState &mem,Ptr<uint8_t> data,uint32_t size,int block) {
+    auto &u=universal();
+    if (u.folder.empty() || u.failed || size<8 || !data) return;
+    auto &s=u.states[ctx];
+    const unsigned n=std::min(size,256u);
+    if (!is_valid_addr_len(mem,data.address(),n)) return;
+    s.block=uint32_t(block);
+    s.uniform.fill(0);
+    std::memcpy(s.uniform.data(),data.get(mem),n);
+}
+inline void caption_texture(const void *ctx,unsigned index,const SceGxmTexture &t) {
+    auto &u=universal();
+    if (index || u.folder.empty() || u.failed) return;
+    auto &s=u.states[ctx];
+    s.addr=0;
+    unsigned w=gxm::get_width(t),h=gxm::get_height(t);
+    if (w<8 || w>80 || h<8 || h>80 || w>h*3 || h>w*3) return;
+    auto type=t.texture_type();
+    if (type!=SCE_GXM_TEXTURE_LINEAR && type!=SCE_GXM_TEXTURE_LINEAR_STRIDED) return;
+    auto fmt=gxm::get_format(t);
+    auto base=gxm::get_base_format(fmt);
+    if (base!=SCE_GXM_TEXTURE_BASE_FORMAT_P8 && base!=SCE_GXM_TEXTURE_BASE_FORMAT_U8 &&
+        base!=SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8) return;
+    s.step=base==SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8 ? 4 : 1;
+    s.stride=type==SCE_GXM_TEXTURE_LINEAR_STRIDED ? gxm::get_stride_in_bytes(t) : ((w+7)&~7u)*s.step;
+    if (s.stride<w*s.step || s.stride>32768) return;
+    s.w=w; s.h=h; s.format=uint32_t(fmt); s.addr=t.data_addr<<2;
+}
+
+inline bool caption_draw(const renderer::Context *ctx,const MemState &mem,Ptr<const void>,
+                         unsigned count,SceGxmIndexFormat,int) {
+    auto &u=universal();
+    if (u.folder.empty() || u.failed) return false;
+    ++u.order;
+    const auto &s=u.states[ctx];
+    if (!s.addr || (count!=4 && count!=6) || !is_valid_addr_len(mem,s.addr,(s.h-1)*s.stride+s.w*s.step))
+        return false;
+    if (u.draws.size()>=256) {u.overflow=true;return false;}
+    auto k=unsigned(u.draws.size());
+    auto &c=u.draws.emplace_back();
+    c.w=s.w; c.h=s.h; c.indices=count; c.format=s.format; c.order=u.order;
+    const auto &rec=ctx->record;
+    std::memcpy(&c.vp,&rec.vertex_program_hash,4);
+    std::memcpy(&c.fp,&rec.fragment_program_hash,4);
+    c.uniform=s.uniform; c.block=s.block;
+    const auto &st=rec.vertex_streams[0];
+    auto n=std::min(sizeof(c.vertices),st.size);
+    if (!n && rec.vertex_program && !rec.vertex_program.get(mem)->streams.empty())
+        n=std::min(sizeof(c.vertices),size_t(rec.vertex_program.get(mem)->streams[0].stride)*4);
+    if (n && st.data && is_valid_addr_len(mem,st.data.address(),uint32_t(n)))
+        std::memcpy(c.vertices.data(),st.data.get(mem),n);
+    const auto *p=Ptr<const uint8_t>(s.addr).get(mem);
+    c.mask.resize(s.w*s.h);
+    uint64_t key=uint64_t(c.vp)<<32 | c.fp;
+    key=(key ^ (s.w<<8 | s.h) ^ s.format)*1099511628211ULL;
+    // Track location and scale, but ignore animated opacity / depth.
+    for (size_t i : {0,1,9,10})
+        key=(key^std::bit_cast<uint32_t>(c.vertices[i]))*1099511628211ULL;
+    for (size_t i=0;i+3<c.uniform.size();++i)
+        if (c.uniform[i+2]==s.w && c.uniform[i+3]==s.h) {
+            key=(key^std::bit_cast<uint32_t>(c.uniform[i]))*1099511628211ULL;
+            key=(key^std::bit_cast<uint32_t>(c.uniform[i+1]))*1099511628211ULL;
+        }
+    for (unsigned y=0;y<s.h;++y)
+        for (unsigned x=0;x<s.w;++x) {
+            auto b=p[y*s.stride+(x+1)*s.step-1];
+            c.mask[y*s.w+x]=b;
+            key=(key^b)*1099511628211ULL;
+        }
+    c.key=key;
+    if (k>=u.previous.size() || key!=u.previous[k]) u.changed=true;
+    // A reply can suppress only the same ordered draw on a subsequent frame.
+    return !u.changed && u.active.mode==2 && u.active.selected.contains(k);
+}
+
+inline void caption_frame(overlay::display_manager *manager) {
+    auto &u=universal();
+    if (u.folder.empty() || u.failed || !caption_options().enabled) return;
+    auto layer=manager->get<UniversalLayer>();
+    if (!layer) {
+        try {
+            layer=manager->create<UniversalLayer>();
+            layer->canvas.open_fonts(u.folder/"fonts.txt",caption_options().count,caption_options().read().font);
+            LOG_INFO("Universal: observing unmodified GXM draws");
+        } catch (...) {
+            LOG_ERROR("Universal: font setup failed, leaving draws intact");
+            u.failed=true; return;
+        }
+    }
+    if (caption_options().menu) {
+        layer->visible=true;
+        layer->needs_redraw=true;
+    } else if (u.order) {
+        auto now=Universal::Clock::now();
+        if (u.changed || u.overflow || u.previous.size()!=u.draws.size()) {
+            ++u.sequence;
+            u.change=now;
+            u.sent=false;
+            u.last_serial=0;
+            u.active={};
+            u.previous.clear();
+            for (const auto &c:u.draws) u.previous.push_back(c.key);
+        } else if (!u.sent && now-u.change>=std::chrono::milliseconds(110)) {
+            u.publish();
+            u.poll=now;
+        }
+        // The overlay follows the decision used for this frame's draws.
+        if (layer->reply.id!=u.active.id || layer->reply.mode!=u.active.mode ||
+            layer->reply.text!=u.active.text || layer->reply.selected!=u.active.selected) {
+            layer->reply=u.active;
+            if (u.active.mode==2) caption_options().dialogue=u.active.y>=544/2;
+            layer->needs_redraw=true;
+            LOG_INFO("Universal: frame group {} mode {} draws {}",u.sequence,u.active.mode,u.active.selected.size());
+        }
+        layer->visible=u.active.mode!=0;
+        // Latch a decision only for the NEXT frame. Remember the last
+        // heartbeat even on expiry so a dead worker cannot reactivate it.
+        if (u.sent && now>=u.poll) {
+            u.poll=now+std::chrono::milliseconds(35);
+            auto r=u.read();
+            if (r.id && r.serial>u.last_serial) {
+                u.last_serial=r.serial;
+                u.deadline=now+std::chrono::milliseconds(1800);
+                u.active=std::move(r);
+            }
+        }
+        if (u.active.id && now>=u.deadline) u.active={};
+    } else layer->visible=layer->reply.mode!=0;
+    u.order=0; u.changed=false; u.overflow=false;
+    u.draws.clear();
+}
+} // namespace lunavita
