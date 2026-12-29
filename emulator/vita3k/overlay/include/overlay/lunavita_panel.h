@@ -21,6 +21,9 @@ struct FontPanel final : ::overlay::overlay {
     std::vector<std::unique_ptr<Image>> labels;
     std::unique_ptr<Image> saved;
     std::unique_ptr<Image> failed;
+#ifdef LUNAVITA_UNIVERSAL
+    std::vector<std::unique_ptr<Image>> covers;
+#endif
     std::atomic<int> selected{ 0 };
     std::atomic<int> notice{ 0 };
 
@@ -40,6 +43,10 @@ struct FontPanel final : ::overlay::overlay {
         if (caption_options().enabled) {
             for (int i = 0; i < 14; ++i)
                 labels.push_back(load(dir / ("label"+std::to_string(i)+".png")));
+#ifdef LUNAVITA_UNIVERSAL
+            for (int i=0;i<8;++i)
+                covers.push_back(load(dir / ("cover"+std::to_string(i)+".png")));
+#endif
         } else {
             saved = load(dir / "saved.png");
         }
@@ -58,12 +65,20 @@ struct FontPanel final : ::overlay::overlay {
         auto &opt = caption_options();
         if (opt.enabled) {
             auto v = opt.read();
+#ifdef LUNAVITA_UNIVERSAL
+            auto control=opt.cover.read();
+            if (control.picking) {
+                draw(covers[control.failed?7:6].get(),240,10);
+                return result;
+            }
+            if (control.hidden) return result;
+#endif
             draw(samples[v.font].get(), 80, 10);
-            auto number = [&](int value, int x, bool sign) {
+            auto number = [&](int value, int x, bool sign,int y=69) {
                 std::string digits = (sign && value > 0 ? "+" : "") + std::to_string(value);
                 x -= static_cast<int>(digits.size())*5;
                 for (char c : digits) {
-                    draw(labels[c=='+'?10:c=='-'?11:c-'0'].get(), x, 69);
+                    draw(labels[c=='+'?10:c=='-'?11:c-'0'].get(), x, y);
                     x+=10;
                 }
             };
@@ -72,6 +87,17 @@ struct FontPanel final : ::overlay::overlay {
             number(v.size,458,false);
             number(dialogue?v.x:v.nx,615,true);
             number(dialogue?v.y:v.ny,773,true);
+#ifdef LUNAVITA_UNIVERSAL
+            const auto &c=control.box;
+            draw(covers[c.mode+(control.edit?3:0)].get(),80,158);
+            ::overlay::overlay_element chip;
+            chip.set_pos(421,175);
+            chip.set_size(20,20);
+            chip.back_color={((c.rgb>>16)&255)/255.f,((c.rgb>>8)&255)/255.f,(c.rgb&255)/255.f,1.f};
+            result.add(chip.get_compiled());
+            number(c.w,752,false,173);
+            number(c.h,824,false,173);
+#endif
             if (notice < 0)
                 draw(failed.get(),100,118);
             return result;

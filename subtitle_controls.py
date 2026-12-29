@@ -15,7 +15,8 @@ def settings(folder, faces, custom=None, size=None):
     saved = (folder/'settings.txt')
     active, values = keys[0], [24,0,0,0,0]
     try:
-        fields = saved.read_text(encoding='ascii').split()
+        # Universal stores the optional cover on a second line.
+        fields = saved.read_text(encoding='ascii').partition('\n')[0].split()
         if len(fields)==6:
             values = [int(x) for x in fields[1:]]
             active = fields[0] if fields[0] in keys else keys[0]
@@ -85,3 +86,38 @@ def menu(folder, faces, custom=None, size=None):
     ImageDraw.Draw(error).text((0,12),'保存失败，请检查本机目录权限',font=fonts.ui(15),fill='#ffb5aa',anchor='lm')
     error.save(folder/'failed.png')
     return current
+
+
+def cover_menu(folder):
+    """Universal only. Coordinates match FontMenu::cover_input in Vita space."""
+    for index in range(6):
+        edit,mode=divmod(index,3)
+        image=Image.new('RGBA',(800,88))
+        draw=ImageDraw.Draw(image)
+        draw.rounded_rectangle((0,0,799,87),16,fill=BG,outline='#50657e')
+        def label(x,y,text,color=WHITE,size=16,bold=False):
+            draw.text((x-80,y-158),text,font=fonts.ui(size,bold),fill=color,anchor='mm')
+        def button(left,right,text,active=False):
+            draw.rounded_rectangle((left-80,10,right-80,44),8,fill=MINT if active else BUTTON)
+            label((left+right)//2,185,text,BG if active else WHITE,16,True)
+        label(126,185,'遮罩',MINT,17,True)
+        button(160,212,'关',mode==0)
+        button(220,304,'随字幕',mode==1)
+        button(312,392,'常驻',mode==2)
+        button(410,506,'')
+        draw.rectangle((340,16,361,37),outline=WHITE)
+        label(472,185,'取色',WHITE,16,True)
+        button(516,620,'完成调整' if edit else '调整范围',bool(edit))
+        button(630,714,'重置')
+        label(788,185,'×',MUTED)
+        tips=('拖动框内移动  ·  拉边角缩放  ·  框外拖动重画  ·  Tab 隐藏菜单  ·  完成调整后可移动字幕'
+              if edit else '随字幕只遮住命中的对白区域  ·  常驻会一直遮挡画面，包括未翻译的原文')
+        label(480,222,tips,MUTED,15)
+        image.save(folder/f'cover{index}.png')
+    for i,text in enumerate(('点击对话框底色取色  ·  Esc 或点击此处取消',
+                             '取色失败，请重试  ·  Esc 或点击此处取消'),6):
+        image=Image.new('RGBA',(480,44))
+        draw=ImageDraw.Draw(image)
+        draw.rounded_rectangle((0,0,479,43),12,fill=BG,outline='#50657e')
+        draw.text((240,22),text,font=fonts.ui(17,True),fill=MINT if i==6 else '#ffb5aa',anchor='mm')
+        image.save(folder/f'cover{i}.png')

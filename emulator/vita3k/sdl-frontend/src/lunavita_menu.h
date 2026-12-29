@@ -5,6 +5,9 @@
 #include <SDL3/SDL.h>
 
 namespace lunavita {
+#ifdef LUNAVITA_UNIVERSAL
+int sample_client(void *native,float u,float v);
+#endif
 class FontMenu {
     std::filesystem::path dir;
     std::vector<std::string> ids;
@@ -17,6 +20,101 @@ class FontMenu {
     CaptionOptions::Values initial{};
     bool dragging = false;
     float last_x = 0, last_y = 0;
+#ifdef LUNAVITA_UNIVERSAL
+    Cover saved_cover;
+    CoverDrag cover_drag;
+
+    void set_cover(CoverView view) {
+        caption_options().cover.apply(view);
+        panel->refresh();
+    }
+
+    bool cover_input(const SDL_Event &e,SDL_Window *window) {
+        auto view=caption_options().cover.read();
+        auto &box=view.box;
+        if (e.type==SDL_EVENT_KEY_DOWN) {
+            auto key=e.key.scancode;
+            if (view.picking) {
+                if (key==SDL_SCANCODE_ESCAPE) {
+                    view.picking=view.failed=false;
+                    set_cover(view);
+                }
+                return true;
+            }
+            if (!view.edit) return false;
+            const int step=(e.key.mod&SDL_KMOD_SHIFT)?10:1;
+            switch (key) {
+            case SDL_SCANCODE_TAB: if (!e.key.repeat) view.hidden=!view.hidden; break;
+            case SDL_SCANCODE_LEFT: box.move(-step,0); break;
+            case SDL_SCANCODE_RIGHT: box.move(step,0); break;
+            case SDL_SCANCODE_UP: box.move(0,-step); break;
+            case SDL_SCANCODE_DOWN: box.move(0,step); break;
+            default: return false;
+            }
+            set_cover(view);
+            return true;
+        }
+        bool motion=e.type==SDL_EVENT_MOUSE_MOTION;
+        bool up=e.type==SDL_EVENT_MOUSE_BUTTON_UP;
+        if (!motion && !up && e.type!=SDL_EVENT_MOUSE_BUTTON_DOWN) return view.picking;
+        if (!motion && e.button.button!=SDL_BUTTON_LEFT) return view.picking;
+        int w,h;
+        if (!SDL_GetWindowSize(window,&w,&h) || w<=0 || h<=0) return true;
+        float px=motion?e.motion.x:e.button.x,py=motion?e.motion.y:e.button.y;
+        float scale=std::min(w/960.f,h/544.f);
+        int x=int(std::lround((px-w/2.f)/scale+480)),y=int(std::lround((py-h/2.f)/scale+272));
+        if (motion || up) {
+            if (!cover_drag.op) return view.picking;
+            if (up || (e.motion.state&SDL_BUTTON_LMASK)) {
+                box=cover_drag.update(x,y);
+                set_cover(view);
+            }
+            if (up || !(e.motion.state&SDL_BUTTON_LMASK)) cover_drag.op=0;
+            return true;
+        }
+        if (x<0 || x>=960 || y<0 || y>=544) return true;
+        if (view.picking) {
+            if (x>=240 && x<720 && y>=10 && y<54) {
+                view.picking=view.failed=false;
+            } else {
+                void *native=SDL_GetPointerProperty(SDL_GetWindowProperties(window),SDL_PROP_WINDOW_WIN32_HWND_POINTER,nullptr);
+                int color=sample_client(native,px/w,py/h);
+                view.failed=color<0;
+                if (!view.failed) {
+                    box.rgb=color;
+                    if (!box.mode) { box.mode=1; view.edit=true; }
+                    view.picking=false;
+                }
+            }
+            set_cover(view);
+            return true;
+        }
+        if (!view.hidden && x>=80 && x<880 && y>=158 && y<246) {
+            if (y<166 || y>204) return true;
+            if (x>=160 && x<=212) { box.mode=0; view.edit=false; }
+            else if (x>=220 && x<=304) { box.mode=1; view.edit=true; }
+            else if (x>=312 && x<=392) { box.mode=2; view.edit=true; }
+            else if (x>=410 && x<=506) { view.picking=true; view.failed=false; }
+            else if (x>=516 && x<=620) {
+                if (!box.mode) box.mode=1;
+                view.edit=!view.edit;
+            } else if (x>=630 && x<=714) {
+                int mode=box.mode;
+                box=Cover{};
+                box.mode=mode;
+            }
+            dragging=false;
+            cover_drag.op=0;
+            set_cover(view);
+            return true;
+        }
+        if (view.edit && (view.hidden || y>156 || x<80 || x>=880)) {
+            cover_drag.begin(box,x,y);
+            return true;
+        }
+        return false;
+    }
+#endif
 
     void adjust(int dx, int dy, int scale = 0, int font = 0, bool reset = false) {
         auto &o = caption_options();
@@ -42,6 +140,9 @@ class FontMenu {
             auto tmp = dir / "settings.tmp";
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
             out << ids.at(v.font) << ' ' << v.size << ' ' << v.x << ' ' << v.y << ' ' << v.nx << ' ' << v.ny << '\n';
+#ifdef LUNAVITA_UNIVERSAL
+            o.cover.read().box.save(out);
+#endif
             out.close();
             std::error_code ec;
             if (out)
@@ -54,12 +155,19 @@ class FontMenu {
         } else {
             o.apply(initial);
         }
+#ifdef LUNAVITA_UNIVERSAL
+        o.cover.apply(CoverView{save ? o.cover.read().box : saved_cover});
+        cover_drag.op=0;
+#endif
         dragging = false;
         wait_release = true;
     }
 
     void edit_caption(const SDL_Event &event, SDL_Window *window) {
         if (wait_release) return;
+#ifdef LUNAVITA_UNIVERSAL
+        if (cover_input(event,window)) return;
+#endif
         if (event.type == SDL_EVENT_KEY_DOWN) {
             const int step = (event.key.mod & SDL_KMOD_SHIFT) ? 10 : 1;
             switch (event.key.scancode) {
@@ -166,6 +274,9 @@ class FontMenu {
         if (caption_options().enabled) {
             if (ids.size() != static_cast<size_t>(caption_options().count)) return;
             initial = caption_options().read();
+#ifdef LUNAVITA_UNIVERSAL
+            saved_cover=caption_options().cover.read().box;
+#endif
             caption_options().menu = true;
         }
         choose(saved_index);

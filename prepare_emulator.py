@@ -12,6 +12,7 @@ DEST = ROOT/'build/Vita3K'
 OVERLAY = ROOT/'emulator'
 FILES = ('vita3k/overlay/include/overlay/lunavita_panel.h', 'vita3k/sdl-frontend/src/lunavita_menu.h',
          'vita3k/overlay/include/overlay/lunavita_caption_options.h',
+         'vita3k/overlay/include/overlay/lunavita_cover.h',
          'vita3k/renderer/src/lunavita_subtitles.h',
          'vita3k/renderer/src/lunavita_universal.h',
          'vita3k/renderer/src/lunavita_qr_marker.h',

@@ -4,7 +4,9 @@ import struct
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+from PIL import Image
 
+import subtitle_controls
 from universal import Draw, read_frame
 from universal_match import Index, Recognizer, blocks, position, respond, watch
 
@@ -21,6 +23,20 @@ def quad(slot,x,y,ink,w=22,h=22,screen=None):
 
 
 class UniversalTests(unittest.TestCase):
+    def test_cover_controls_do_not_reset_font_or_offsets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            faces=subtitle_controls.font_choices(folder)
+            setting=f'{faces[1].key} 25 4 -8 12 -15\ncover-v1 1 2236962 150 392 600 114\n'
+            (folder/'settings.txt').write_text(setting,encoding='ascii')
+            key,values=subtitle_controls.settings(folder,faces)
+            self.assertEqual((key,values),(faces[1].key,[25,4,-8,12,-15]))
+            subtitle_controls.cover_menu(folder)
+            self.assertEqual((folder/'settings.txt').read_text(),setting)
+            for i in range(8):
+                with Image.open(folder/f'cover{i}.png') as image:
+                    self.assertEqual(image.size,(800,88) if i<6 else (480,44))
+
     def test_decode(self):
         record=struct.pack('<II8I80f',17,1,10,12,0,4,2,1,2,0,*([0]*80))+bytes(120)
         seq,ds=read_frame(record)

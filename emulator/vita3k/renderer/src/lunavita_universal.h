@@ -30,6 +30,33 @@ struct UniversalLayer final : ::overlay::overlay {
         const auto &opt=caption_options();
         auto v=opt.read();
         auto &r=reply;
+        const auto control=opt.cover.read();
+        const auto &c=control.box;
+        if (opt.menu && control.picking) return result;
+        if (c.mode==2 || (c.mode && opt.menu) || (r.mode==2 && c.covers(r.x,r.y,r.w,r.h))) {
+            auto rect=[&](int x,int y,int w,int h,int color) {
+                ::overlay::overlay_element box;
+                box.set_pos(x,y);
+                box.set_size(w,h);
+                box.back_color={((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f,1.f};
+                result.add(box.get_compiled());
+            };
+            rect(c.x,c.y,c.w,c.h,c.rgb);
+            if (opt.menu && control.edit) {
+                constexpr int mint=0x8af0d9;
+                rect(c.x,c.y,c.w,2,mint);
+                rect(c.x,c.y+c.h-2,c.w,2,mint);
+                rect(c.x,c.y,2,c.h,mint);
+                rect(c.x+c.w-2,c.y,2,c.h,mint);
+                for (int i=0;i<=2;++i) for (int j=0;j<=2;++j) {
+                    if (i==1 && j==1) continue;
+                    const int x=std::clamp(c.x+c.w*i/2-6,0,948);
+                    const int y=std::clamp(c.y+c.h*j/2-6,0,532);
+                    rect(x,y,12,12,0x10233c);
+                    rect(x+2,y+2,8,8,mint);
+                }
+            }
+        }
         if (r.mode==1 && !opt.menu) {
             ::overlay::overlay_element box;
             box.set_pos(r.x,r.y);
@@ -49,7 +76,8 @@ struct UniversalLayer final : ::overlay::overlay {
         if (painted!=text) { canvas.paint(text); painted=text; }
         int width=(canvas.w*v.size+30)/60, height=(canvas.h*v.size+30)/60;
         int x=sample ? (960-width)/2 : r.x+(opt.dialogue ? v.x : v.nx);
-        int y=sample ? 174 : r.y+(opt.dialogue ? v.y : v.ny);
+        // Leave the font sample below both rows of F8 controls.
+        int y=sample ? 259 : r.y+(opt.dialogue ? v.y : v.ny);
         ::overlay::image_view view;
         view.set_size(width,height);
         view.set_pos(std::clamp(x,0,960-width),std::clamp(y,0,544-height));
@@ -238,7 +266,7 @@ inline void caption_frame(overlay::display_manager *manager) {
             layer->needs_redraw=true;
             LOG_INFO("Universal: frame group {} mode {} draws {}",u.sequence,u.active.mode,u.active.selected.size());
         }
-        layer->visible=u.active.mode!=0;
+        layer->visible=u.active.mode!=0 || caption_options().cover.read().box.mode==2;
         // Latch a decision only for the NEXT frame. Remember the last
         // heartbeat even on expiry so a dead worker cannot reactivate it.
         if (u.sent && now>=u.poll) {
@@ -251,7 +279,7 @@ inline void caption_frame(overlay::display_manager *manager) {
             }
         }
         if (u.active.id && now>=u.deadline) u.active={};
-    } else layer->visible=layer->reply.mode!=0;
+    } else layer->visible=layer->reply.mode!=0 || caption_options().cover.read().box.mode==2;
     u.order=0; u.changed=false; u.overflow=false;
     u.draws.clear();
 }

@@ -122,6 +122,7 @@ def main():
             raise ValueError('Redirected Universal folder')
         faces=subtitle_controls.font_choices(folder,args.font)
         subtitle_controls.menu(folder,faces,args.font)
+        subtitle_controls.cover_menu(folder)
         (folder/'fonts.txt').write_text(''.join(str(f.path)+'\n' for f in faces),encoding='utf8')
         for name in ('frame.bin','reply.txt'):
             (folder/name).unlink(missing_ok=True)

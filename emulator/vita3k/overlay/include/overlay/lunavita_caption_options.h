@@ -6,6 +6,9 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#ifdef LUNAVITA_UNIVERSAL
+#include "lunavita_cover.h"
+#endif
 
 namespace lunavita {
 struct CaptionOptions {
@@ -16,6 +19,9 @@ struct CaptionOptions {
     int count = 0;
     std::atomic<int> font{0}, size{24}, x{0}, y{0}, nx{0}, ny{0};
     std::atomic<bool> dialogue{true}, menu{false};
+#ifdef LUNAVITA_UNIVERSAL
+    CoverState cover;
+#endif
 
     CaptionOptions() {
 #ifdef _WIN32
@@ -30,6 +36,14 @@ struct CaptionOptions {
         if (in >> count >> v.font >> v.size >> v.x >> v.y >> v.nx >> v.ny && count > 0 && count <= 8) {
             enabled = true;
             apply(v);
+#ifdef LUNAVITA_UNIVERSAL
+            std::ifstream settings(std::filesystem::path(dir)/"settings.txt");
+            std::string first;
+            std::getline(settings,first);
+            CoverView saved;
+            saved.box.load(settings);
+            cover.apply(saved);
+#endif
         }
     }
 

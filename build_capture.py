@@ -52,6 +52,11 @@ for path in paths:
     rsp.write_text(opts+f' /I"{source}/external/miniz" /Fo"{obj}" /c "{src}"', encoding='utf8')
     subprocess.run(['cl.exe', '@'+str(rsp)], cwd=build, check=True)
     objects.append(f'"{obj}"')
+if universal:
+    picker=out/'picker.obj'
+    subprocess.run(['cl.exe','/nologo','/std:c++20','/O2','/MD','/utf-8','/c',
+                    '/Fo:'+str(picker),str(ROOT/'emulator/universal_picker.cpp')],cwd=out,check=True)
+    objects.append(f'"{picker}"')
 lines = (build/'CMakeFiles/impl-Release.ninja').read_text(encoding='utf8').splitlines()
 i = next(i for i, line in enumerate(lines) if line.startswith(r'build bin\Release\Vita3K.exe: '))
 objects.insert(0, lines[i].split(' ', 3)[-1].split(' |')[0])
@@ -64,10 +69,16 @@ if subtitles:
 if qr_subtitles:
     exe = ROOT/'local/bin/Vita3K-QR-Subtitles.exe'
 if universal:
-    exe = ROOT/'local/bin/Vita3K-Universal.exe'
+    # Stage both programs outside the live portable installation until link succeeds.
+    exe = out/'Vita3K-Universal.exe'
     subprocess.run(['cl.exe','/nologo','/std:c++20','/EHsc','/O2','/utf-8',
                     '/Fo:'+str(out/'ocr.obj'),'/Fe:'+str(exe.parent/'LunaVita-OCR.exe'),
                     str(ROOT/'emulator/universal_ocr.cpp')],cwd=out,check=True)
 subprocess.run(['link.exe', '/nologo', '@'+str(rsp), '/out:'+str(exe), '/implib:'+str(out/'capture.lib'),
                 '/machine:x64', '/INCREMENTAL:NO', '/subsystem:windows', '/LTCG', '/MANIFEST:EMBED',
                 '/MANIFESTINPUT:'+str(DEST/'vita3k/Windows.manifest')], cwd=build, check=True)
+if universal:
+    from launch_qr import portable_lock
+    with portable_lock():
+        for binary in (exe, out/'LunaVita-OCR.exe'):
+            binary.replace(ROOT/'local/bin'/binary.name)
