@@ -1,0 +1,55 @@
+--- a/vita3k/renderer/src/scene.cpp
++++ b/vita3k/renderer/src/scene.cpp
+@@ -30,6 +30,7 @@
+ #include <config/state.h>
+ #include <util/log.h>
+ #include <util/tracy.h>
++#include "lunavita_subtitles.h"
+ 
+ #define DEBUG_FRAMEBUFFER 1
+ 
+@@ -274,6 +275,8 @@
+     // when it is drawn: the draws before it in that one scene keep their color skipped.
+     GxmRecordState &record = render_context->record;
+     RenderTarget *target = render_context->current_render_target;
++    if (lunavita::caption_draw(render_context, mem, indices, count, format, base_vertex))
++        return;
+     const bool has_color_surface = static_cast<bool>(record.color_surface.data);
+     if (!has_color_surface && target && !target->color_observed_without_surface) {
+         const SceGxmProgram &fragment_program = *record.fragment_program.get(mem)->program.get(mem);
+--- a/vita3k/renderer/src/state_set.cpp
++++ b/vita3k/renderer/src/state_set.cpp
+@@ -33,6 +33,7 @@
+ #include <util/tracy.h>
+ 
+ #include <config/state.h>
++#include "lunavita_subtitles.h"
+ 
+ namespace renderer {
+ COMMAND_SET_STATE(region_clip) {
+@@ -421,6 +422,7 @@
+     TRACY_FUNC_COMMANDS_SET_STATE(texture);
+     const std::uint32_t texture_index = helper.pop<std::uint32_t>();
+     SceGxmTexture texture = helper.pop<SceGxmTexture>();
++    lunavita::caption_texture(render_context, texture_index, texture);
+ 
+     switch (renderer.current_backend) {
+     case Backend::OpenGL:
+--- a/vita3k/renderer/src/renderer.cpp
++++ b/vita3k/renderer/src/renderer.cpp
+@@ -35,6 +35,7 @@
+ 
+ #include <gxm/functions.h>
+ #include <util/log.h>
++#include "lunavita_subtitles.h"
+ 
+ namespace renderer {
+ 
+@@ -71,6 +72,7 @@
+ void State::update_overlays() {
+     if (!overlay_manager)
+         return;
++    lunavita::caption_frame(overlay_manager);
+ 
+     if (show_compile_shaders) {
+         const auto now = std::chrono::steady_clock::now();

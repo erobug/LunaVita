@@ -1,0 +1,68 @@
+--- a/vita3k/sdl-frontend/src/session.cpp
++++ b/vita3k/sdl-frontend/src/session.cpp
+@@ -16,6 +16,7 @@
+ // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ 
+ #include "frame_host.h"
++#include "lunavita_menu.h"
+ 
+ #include <sdl-frontend/session.h>
+ 
+@@ -288,7 +289,9 @@
+             break;
+         }
+ 
+-        const auto title_str = fmt::format("{} ({})", emuenv.current_app_title, launch_request.app_path);
++        auto title_str = fmt::format("{} ({})", emuenv.current_app_title, launch_request.app_path);
++        if (SDL_getenv("LUNAVITA_MENU"))
++            title_str += "    |    F8  LunaVita";
+ 
+         SDL_SetStringProperty(window_props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title_str.c_str());
+         SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 960);
+@@ -356,10 +359,13 @@
+         LOG_INFO("Game started: {} ({})", emuenv.current_app_title, launch_request.app_path);
+         app::LaunchRuntimeMetrics runtime_metrics{};
+ 
++        lunavita::FontMenu font_menu(session, emuenv.renderer->overlay_manager);
+         bool running = !pending_launch_request.has_value();
+         while (running) {
+             SDL_Event event;
+             while (SDL_PollEvent(&event)) {
++                if ((font_menu.is_open() || !is_any_ime_active(emuenv)) && font_menu.handle(event, window))
++                    continue;
+                 switch (event.type) {
+                 case SDL_EVENT_QUIT:
+                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+@@ -459,8 +465,9 @@
+                 }
+             }
+ 
+-            update_mouse_input(emuenv, window);
+-            update_keyboard(emuenv, window);
++            const bool blocked = font_menu.block_input();
++            update_mouse_input(emuenv, blocked ? nullptr : window);
++            update_keyboard(emuenv, blocked ? nullptr : window);
+ 
+             if (!pending_launch_request) {
+                 if (auto request = emuenv.take_app_launch_request()) {
+--- a/vita3k/renderer/src/renderer.cpp
++++ b/vita3k/renderer/src/renderer.cpp
+@@ -25,6 +25,7 @@
+ #include <overlay/display_manager.h>
+ #include <overlay/font.h>
+ #include <overlay/pause_overlay.h>
++#include "../../overlay/include/overlay/lunavita_panel.h"
+ #include <overlay/perf_overlay.h>
+ #include <overlay/shader_compile_notice.h>
+ #include <renderer/gl/state.h>
+@@ -115,7 +116,9 @@
+     // Pause overlay
+     const bool is_paused = paused.load(std::memory_order_relaxed);
+     overlay_manager->set_paused(is_paused);
+-    if (is_paused) {
++    // LunaVita owns the pause UI only while its font chooser is visible.
++    auto font_panel = is_paused ? overlay_manager->get<lunavita::FontPanel>() : nullptr;
++    if (is_paused && !(font_panel && font_panel->visible.load())) {
+         bool just_created = false;
+         auto pause_overlay = overlay_manager->get<overlay::pause_overlay>();
+         if (!pause_overlay) {

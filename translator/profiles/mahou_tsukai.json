@@ -1,0 +1,18 @@
+{
+  "name": "魔法使いとご主人様",
+  "title": "新装版 魔法使いとご主人様",
+  "title_id": "PCSG00580",
+  "player_src": "アリシア",
+  "family_src": "ヒルデガルド",
+  "prefix_mode": "auto",
+  "name_map": null,
+  "placeholder_fixes": [
+    {
+      "script": "ryu07_2.ks",
+      "ordinal": 79,
+      "find": "公主殿下",
+      "replace": "[print value=\"firstname\"]公主殿下"
+    }
+  ],
+  "nameplate_mode": "off"
+}

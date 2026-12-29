@@ -1,0 +1,15 @@
+{
+  "name": "12時の鐘とシンデレラ",
+  "title": "時の鐘とシンデレラ～シンデレラシリーズ トリプル全巻パック～",
+  "title_id": "PCSG00561",
+  "player_src": "",
+  "family_src": "",
+  "player_cn": "",
+  "family_cn": "",
+  "prefix_mode": "none",
+  "name_map": null,
+  "normalize_punct": true,
+  "placeholder_fixes": [],
+  "note": "TRI-PACK: 12時/24時/0時; pretranslation DB has empty default player name, fullwidth->ASCII punctuation normalization, walkthrough-only coverage, no choice rows, no nameplate translations; names/choices intentionally left Japanese",
+  "nameplate_mode": "off"
+}

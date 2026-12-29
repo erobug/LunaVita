@@ -1,0 +1,87 @@
+"""Private font list, saved layout and compact F8 controls for subtitle mode."""
+from pathlib import Path
+from PIL import Image, ImageDraw
+import font_menu as fonts
+
+WHITE = '#f4f8ff'
+MUTED = '#aebdd3'
+MINT = '#8af0d9'
+BG = '#111d31'
+BUTTON = '#253a54'
+
+
+def settings(folder, faces, custom=None, size=None):
+    keys = [f.key for f in faces]
+    saved = (folder/'settings.txt')
+    active, values = keys[0], [24,0,0,0,0]
+    try:
+        fields = saved.read_text(encoding='ascii').split()
+        if len(fields)==6:
+            values = [int(x) for x in fields[1:]]
+            active = fields[0] if fields[0] in keys else keys[0]
+    except (OSError, ValueError):
+        pass
+    if custom:
+        active = fonts.CUSTOM
+    if size is not None:
+        values[0] = size
+    limits = [(18,30),(-100,60),(-180,30),(-72,72),(-90,140)]
+    values = [max(lo,min(hi,v)) for v,(lo,hi) in zip(values,limits)]
+    (folder/'items.txt').write_text('\n'.join([active,*keys])+'\n',encoding='ascii')
+    (folder/'live.txt').write_text(' '.join(map(str,[len(keys),keys.index(active),*values]))+'\n',encoding='ascii')
+    return active,values
+
+
+def font_choices(folder, custom=None):
+    folder.mkdir(exist_ok=True,parents=True)
+    if custom:
+        fonts.write_setting(folder/'custom-font.txt',str(fonts.validate_font(custom)))
+    default = fonts.first_font(('msyhbd.ttc','msyh.ttc','simhei.ttf'))
+    faces = [fonts.Face('default','默认 · 微软雅黑粗体' if default.name=='msyhbd.ttc' else '默认',default)]
+    for item in fonts.catalogue(folder):
+        if item.path and (item.path!=default or item.key==fonts.CUSTOM):
+            faces.append(item)
+    return faces[:8]
+
+
+def menu_image(face):
+    image = Image.new('RGBA',(800,146))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((0,0,799,145),18,fill=BG,outline='#50657e')
+    def label(x,y,text,size=16,color=WHITE,bold=False,anchor='mm'):
+        draw.text((x-80,y-10),text,font=fonts.ui(size,bold),fill=color,anchor=anchor)
+    def button(x0,x1,y,text,active=False):
+        draw.rounded_rectangle((x0-80,y-27,x1-80,y+7),8,fill=MINT if active else BUTTON)
+        label((x0+x1)//2,y,text,16,BG if active else WHITE,True)
+    label(102,35,'LunaVita',19,MINT,True,'lm')
+    label(214,35,'字幕微调',17,WHITE,True,'lm')
+    button(628,720,35,'取消')
+    button(728,860,35,'保存并返回',True)
+    for left,right in [(100,354),(374,516),(535,674),(693,855)]:
+        button(left,left+38,80,'−')
+        button(right-38,right,80,'+')
+    label(227,80,fonts.ellipsis(fonts.ui(16),face.label,166),16,WHITE)
+    label(431,80,'字号',14,MUTED)
+    label(585,80,'X',15,MUTED,True)
+    label(744,80,'Y',15,MUTED,True)
+    label(102,129,'拖动或方向键移动   ·   滚轮调字号   ·   PgUp / PgDn 换字体   ·   Esc 取消',15,MUTED,False,'lm')
+    button(742,860,129,'重置位置')
+    return image
+
+
+def menu(folder, faces, custom=None, size=None):
+    current = settings(folder,faces,custom,size)
+    for i,face in enumerate(faces):
+        menu_image(face).save(folder/f'{i}.png')
+    for i,caption in enumerate([*'0123456789+-','角色对白','全屏独白']):
+        w = 10 if i<12 else 92
+        badge = Image.new('RGBA',(w,24))
+        d = ImageDraw.Draw(badge)
+        if i>=12:
+            d.rounded_rectangle((0,0,w-1,23),7,fill='#23434a')
+        d.text((w//2,11),caption,font=fonts.ui(15 if i<12 else 14,True),fill=MINT,anchor='mm')
+        badge.save(folder/f'label{i}.png')
+    error=Image.new('RGBA',(500,24),BG)
+    ImageDraw.Draw(error).text((0,12),'保存失败，请检查本机目录权限',font=fonts.ui(15),fill='#ffb5aa',anchor='lm')
+    error.save(folder/'failed.png')
+    return current

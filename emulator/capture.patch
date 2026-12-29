@@ -1,0 +1,147 @@
+--- a/vita3k/modules/SceLibc/SceLibc.cpp
++++ b/vita3k/modules/SceLibc/SceLibc.cpp
+@@ -15,6 +15,8 @@
+ // with this program; if not, write to the Free Software Foundation, Inc.,
+ // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ 
++#include "../lunavita_capture.h"
++
+ #include "SceLibc.h"
+ 
+ #include <module/module.h>
+@@ -1177,7 +1179,10 @@
+     TRACY_FUNC(snprintf, s, n, format);
+ 
+     const ThreadStateRef thread = emuenv.kernel.get_thread(thread_id);
+-    return utils::snprintf(s, n, format, *(thread->cpu), emuenv.mem, args);
++    const int result = utils::snprintf(s, n, format, *(thread->cpu), emuenv.mem, args);
++    if (result > 0 && static_cast<size_t>(result) < n)
++        lunavita::text(thread_id, "snprintf", s, result);
++    return result;
+ }
+ 
+ EXPORT(int, snprintf_s) {
+@@ -1200,6 +1205,8 @@
+     }
+ 
+     const int result = utils::sprintf(s, format, *(thread->cpu), emuenv.mem, args);
++    if (result > 0)
++        lunavita::text(thread_id, "sprintf", s, result);
+ 
+     if (result < 0) {
+         return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+@@ -1265,6 +1272,7 @@
+ EXPORT(Ptr<char>, strcpy, Ptr<char> destination, Ptr<char> source) {
+     TRACY_FUNC(strcpy, destination, source);
+     strcpy(destination.get(emuenv.mem), source.get(emuenv.mem));
++    lunavita::text(thread_id, "strcpy", destination.get(emuenv.mem), 1025);
+     return destination;
+ }
+ 
+@@ -1305,7 +1313,9 @@
+ 
+ EXPORT(int, strlen, char *str) {
+     TRACY_FUNC(strlen, str);
+-    return static_cast<int>(strlen(str));
++    const auto length = strlen(str);
++    lunavita::text(thread_id, "strlen", str, length);
++    return static_cast<int>(length);
+ }
+ 
+ #pragma push_macro("strncasecmp")
+@@ -1334,6 +1344,7 @@
+ EXPORT(Ptr<char>, strncpy, Ptr<char> destination, Ptr<char> source, SceSize size) {
+     TRACY_FUNC(strncpy, destination, source, size);
+     strncpy(destination.get(emuenv.mem), source.get(emuenv.mem), size);
++    lunavita::text(thread_id, "strncpy", destination.get(emuenv.mem), size);
+     return destination;
+ }
+ 
+--- a/vita3k/modules/SceLibKernel/SceLibKernel.cpp
++++ b/vita3k/modules/SceLibKernel/SceLibKernel.cpp
+@@ -14,6 +14,8 @@
+ // You should have received a copy of the GNU General Public License along
+ // with this program; if not, write to the Free Software Foundation, Inc.,
+ // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++
++#include "../lunavita_capture.h"
+ 
+ #include "SceLibKernel.h"
+ #include <modules/module_parent.h>
+@@ -330,6 +332,8 @@
+     }
+ 
+     const int result = utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
++    if (result > 0 && static_cast<SceSize>(result) < dst_max_size)
++        lunavita::text(thread_id, "sceClibSnprintf", dst, result);
+ 
+     // An empty result is no error, the Vita returns its length of 0
+     if (result < 0) {
+@@ -380,6 +384,7 @@
+ EXPORT(Ptr<char>, sceClibStrlcpy, char *dst, const char *src, SceSize len) {
+     TRACY_FUNC(sceClibStrlcpy, dst, src, len);
+     char *res = strncpy(dst, src, len);
++    lunavita::text(thread_id, "sceClibStrlcpy", dst, len);
+     return Ptr<char>(res, emuenv.mem);
+ }
+ 
+@@ -416,6 +421,7 @@
+ EXPORT(Ptr<char>, sceClibStrncpy, char *dst, const char *src, SceSize len) {
+     TRACY_FUNC(sceClibStrncpy, dst, src, len);
+     char *res = strncpy(dst, src, len);
++    lunavita::text(thread_id, "sceClibStrncpy", dst, len);
+     return Ptr<char>(res, emuenv.mem);
+ }
+ 
+@@ -426,7 +432,9 @@
+ 
+ EXPORT(uint32_t, sceClibStrnlen, const char *s1, SceSize maxlen) {
+     TRACY_FUNC(sceClibStrnlen, s1, maxlen);
+-    return static_cast<uint32_t>(strnlen(s1, maxlen));
++    const auto length = strnlen(s1, maxlen);
++    lunavita::text(thread_id, "sceClibStrnlen", s1, length);
++    return static_cast<uint32_t>(length);
+ }
+ 
+ EXPORT(Ptr<char>, sceClibStrrchr, Ptr<const char> src, int ch) {
+@@ -503,6 +511,8 @@
+     }
+ 
+     const int result = utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
++    if (result > 0 && static_cast<SceSize>(result) < dst_max_size)
++        lunavita::text(thread_id, "sceClibVsnprintf", dst, result);
+ 
+     // Same as sceClibSnprintf: an empty result is no error, return the length
+     if (result < 0) {
+--- a/vita3k/modules/ScePgf/ScePgf.cpp
++++ b/vita3k/modules/ScePgf/ScePgf.cpp
+@@ -14,6 +14,8 @@
+ // You should have received a copy of the GNU General Public License along
+ // with this program; if not, write to the Free Software Foundation, Inc.,
+ // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++
++#include "../lunavita_capture.h"
+ 
+ #include <module/module.h>
+ 
+@@ -190,10 +192,12 @@
+ }
+ 
+ EXPORT(int, sceFontGetCharGlyphImage, SceFontHandle fontHandle, unsigned int charCode, SceFontGlyphImage *glyphImage) {
++    lunavita::glyph(thread_id, "sceFontGetCharGlyphImage", charCode);
+     return UNIMPLEMENTED();
+ }
+ 
+ EXPORT(int, sceFontGetCharGlyphImage_Clip, SceFontHandle fontHandle, unsigned int charCode, SceFontGlyphImage *glyphImage, int clipXPos, int clipYPos, int clipWidth, int clipHeight) {
++    lunavita::glyph(thread_id, "sceFontGetCharGlyphImage_Clip", charCode);
+     return UNIMPLEMENTED();
+ }
+ 
+@@ -202,6 +206,7 @@
+ }
+ 
+ EXPORT(int, sceFontGetCharInfo, SceFontHandle fontHandle, unsigned int charCode, SceFontCharInfo *charInfo) {
++    lunavita::glyph(thread_id, "sceFontGetCharInfo", charCode);
+     return UNIMPLEMENTED();
+ }
+ 

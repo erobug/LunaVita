@@ -1,0 +1,14 @@
+{
+  "name": "お菓子な島のピーターパン",
+  "title": "新装版 お菓子な島のピーターパン ～Sweet Never Land～",
+  "title_id": "PCSG00526",
+  "player_src": "ウェンディ",
+  "family_src": "ダーリング",
+  "player_cn": "温蒂",
+  "family_cn": "达林",
+  "prefix_mode": "none",
+  "name_map": null,
+  "placeholder_fixes": [],
+  "note": "text-only: name attributes intentionally left Japanese (DB has no nameplate translations)",
+  "nameplate_mode": "off"
+}

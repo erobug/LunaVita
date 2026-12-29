@@ -1,0 +1,11 @@
+{
+  "name": "Crimson Empire",
+  "title": "新装版クリムゾン・エンパイア",
+  "title_id": "PCSG00481",
+  "player_src": "シエラ",
+  "family_src": "ロザン",
+  "prefix_mode": "auto",
+  "name_map": null,
+  "placeholder_fixes": [],
+  "nameplate_mode": "off"
+}

@@ -1,0 +1,46 @@
+--- a/vita3k/renderer/src/batch.cpp
++++ b/vita3k/renderer/src/batch.cpp
+@@ -15,6 +15,7 @@
+ // with this program; if not, write to the Free Software Foundation, Inc.,
+ // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ 
++#include "lunavita_ocr.h"
+ #include <renderer/commands.h>
+ #include <renderer/driver_functions.h>
+ #include <renderer/functions.h>
+@@ -375,6 +376,24 @@
+         state.render_frame(display, gxm, mem);
+         state.swap_window();
+         state.async_flip_requested.store(false, std::memory_order_relaxed);
++#if defined(_WIN32) && defined(_MSC_VER)
++        if (lunavita::ocr_due()) {
++            DisplayFrameInfo peek;
++            {
++                std::lock_guard<std::mutex> guard(display.display_info_mutex);
++                peek = display.next_rendered_frame;
++            }
++            if (peek.base && peek.pitch && peek.image_size.x && peek.image_size.y) {
++                try {
++                    uint32_t width = 0, height = 0;
++                    auto frame = state.dump_frame(display, width, height);
++                    lunavita::submit_ocr(std::move(frame), width, height);
++                } catch (...) {
++                    LOG_WARN("LunaVita: could not read OCR frame");
++                }
++            }
++        }
++#endif
+ 
+ #ifdef TRACY_ENABLE
+         const uint64_t current_vblank = display.vblank_count.load(std::memory_order_relaxed);
+--- a/vita3k/renderer/CMakeLists.txt
++++ b/vita3k/renderer/CMakeLists.txt
+@@ -39,6 +39,8 @@
+ 	src/texture/yuv.cpp
+ 
+ 	src/batch.cpp
++	src/lunavita_ocr.cpp
++	src/lunavita_ocr.h
+ 	src/creation.cpp
+ 	src/renderer.cpp
+ 	src/scene.cpp
