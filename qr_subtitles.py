@@ -249,7 +249,7 @@ def prepare(title, data, folder, db, font=None, size=None, scene=None):
                 (work/name).replace(folder/name)
     else:
         print('复用已校验的字幕索引。',flush=True)
-    faces = subtitle_controls.font_choices(folder,font)
+    faces = subtitle_controls.font_choices(folder,font,reserve=True)
     subtitle_controls.menu(folder,faces,font,size)
     (folder/'qr-fonts.txt').write_text(''.join(str(f.path)+'\n' for f in faces),encoding='utf8')
     print(title,cached,flush=True)
@@ -280,6 +280,7 @@ def main():
         if args.prepare:
             return 0
         env = dict(os.environ,VITA3K_QR_SESSION=str(folder),LUNAVITA_SUBTITLES=str(folder),LUNAVITA_MENU=str(folder))
+        env.update(subtitle_controls.fonts.panel_env(title,'subtitles'))
         for k in ('LUNAVITA_TRACE','LUNAVITA_MPK','LUNAVITA_OCR'):
             env.pop(k,None)
         return subprocess.call([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)

@@ -19,6 +19,12 @@ PAGE = 7
 LIMIT = 28
 
 
+def panel_env(title, mode):
+    return dict(LUNAVITA_PANEL_PY=str(Path(sys.executable).with_name('pythonw.exe')),
+                LUNAVITA_PANEL_APP=str(Path(__file__).with_name('font_panel.py').resolve()),
+                LUNAVITA_PANEL_GAME=title, LUNAVITA_PANEL_MODE=mode)
+
+
 @dataclass(frozen=True)
 class Face:
     key: str
@@ -124,7 +130,10 @@ def face(path, size):
 
 
 def first_font(names):
-    return next(WINDOWS/name for name in names if (WINDOWS/name).is_file())
+    for name in names:
+        if (WINDOWS/name).is_file():
+            return WINDOWS/name
+    raise OSError('请先安装 Windows 简体中文补充字体。需要以下字体之一：'+'、'.join(names))
 
 
 def ui(size, bold=False):
@@ -188,6 +197,8 @@ def menu_image(title, items, active, index, sky):
     label((158,68),'LunaVita',24,WHITE,True)
     d.line((283,57,283,81),fill='#40506b',width=2)
     label((305,69),'正文与选项字体',19,WHITE,True)
+    box((480,48,660,90),'#254655',9,'#529c9e')
+    label((570,69),'字体效果与自选',17,TEAL,True,'mm')
     label((794,69),title,16,SOFT,False,'rm')
     for a,b in ((-8,8),(8,-8)):
         d.line((839+a,61,839+b,77), fill=SOFT,width=2)

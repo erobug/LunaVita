@@ -3,6 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 import math
 import re
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -10,6 +11,9 @@ import time
 import unicodedata
 
 from PIL import Image, ImageOps, ImageStat
+import luna_hook
+import hook_layout
+import live_translation as live
 from universal import EXE, JapaneseOCR, capture, database, read_frame
 
 
@@ -52,6 +56,7 @@ class Glyph:
 class Block:
     rows: list
     ruby: list = field(default_factory=list)
+    row_sources: tuple = ()
 
     @property
     def glyphs(self):
@@ -166,6 +171,9 @@ class ScreenRegion:
 
 
 def decode_candidates(data):
+    if len(data)>=8 and struct.unpack_from('<I',data,4)[0]==luna_hook.TAG:
+        seq,line=luna_hook.decode_event(data)
+        return seq,[line]
     if len(data)>=24 and struct.unpack_from('<I',data,4)[0]==0xffffffff:
         seq,_,x,y,w,h=struct.unpack_from('<6I',data)
         if not (32<=w<=960-x and 24<=h<=544-y and len(data)==24+w*h):
@@ -195,6 +203,18 @@ class Index:
                 self.screen[key]=None
             if zh and 8<=len(src)<=100:
                 self.by_pattern[pattern(src)].append(src)
+
+    def fallback(self,mapping):
+        # Never resolve a conflicting human key using a machine translation.
+        if not mapping:
+            return
+        lower=Index(mapping)
+        for src,zh in lower.exact.items():
+            if src in self.exact:
+                continue
+            self.exact[src]=zh
+            key=screen_key(src)
+            self.screen.setdefault(key,lower.screen[key])
 
     def match(self,keys,ocr,known):
         text=normalize(ocr)
@@ -247,9 +267,10 @@ class Index:
 
 class Recognizer:
     """One game per process. Learn only confirmed, position-aligned glyphs."""
-    def __init__(self,index,ocr):
+    def __init__(self,index,ocr,client=None):
         self.index=index
         self.ocr=ocr
+        self.client=client
         self.known={}
         self.cache={}
 
@@ -275,8 +296,12 @@ class Recognizer:
         return hit or (raw,'')
 
     def recognize(self,block):
+        if isinstance(block,luna_hook.HookLine):
+            # No fuzzy OCR repair, no line merging and no waiting for direct strings.
+            return block.text,self.index.exact.get(normalize(block.text)) or ''
         if isinstance(block,ScreenRegion):
             return self.screen_text(block.image)
+        block.row_sources=()
         gs=block.glyphs
         if len(gs)>110:
             return '',''
@@ -290,6 +315,7 @@ class Recognizer:
             if max(g.draw.w for g in row)*len(row)>3968:
                 return '',''
             parts.append(self.line(row))
+        block.row_sources=tuple(normalize(src) for src,_ in parts)
         text=' '.join(zh for _,zh in parts)
         complete=all(zh for _,zh in parts) and len(text)<=96
         return ' '.join(src for src,_ in parts),text if complete else ''
@@ -315,9 +341,41 @@ class Recognizer:
         return best,''
 
 
-def respond(folder,seq,serial,block,zh):
+def glyph_pattern(text,paired=False):
+    # Use the original code points. NFKC would split ellipses and other
+    # compatibility characters that games draw as a single atlas tile.
+    if paired:
+        # The paired layout draws the full-width indent, plus small ruby
+        # tiles above the base text. Keep the lookup string unmodified.
+        text=re.sub(r'<([^<>,]+),[^<>,]+>',r'\1',text)
+    first={}
+    result=[]
+    for c in text:
+        if c.isspace() and not (paired and c=='　'):
+            continue
+        result.append(first.setdefault(c,len(result)))
+        if len(result)>256:
+            return [0]
+    return [len(result),*result]
+
+
+def auto_pattern(text):
+    normal=glyph_pattern(text)
+    indented=glyph_pattern(text,True)
+    return normal+([0] if normal==indented else indented)
+
+
+def respond(folder,seq,serial,block,zh,hide=False,paired=False,history=()):
     slots=block.slots
     values=[seq,serial,2 if zh else 1,*block.rect,len(slots),*slots,len(zh),*map(ord,zh)]
+    if hide:
+        auto=getattr(block,'automatic',False)
+        values.extend(auto_pattern(block.text) if auto else glyph_pattern(block.text,paired))
+        if paired or auto:
+            values.append(len(history))
+            for src,translation in history:
+                values.extend([len(translation),*map(ord,translation)])
+                values.extend(auto_pattern(src) if auto else glyph_pattern(src,True))
     temp=folder/'reply.tmp'
     temp.write_text(' '.join(map(str,values)),encoding='ascii')
     temp.replace(folder/'reply.txt')
@@ -333,33 +391,77 @@ def selection():
     return None
 
 
-def watch(folder,reader,inspect,running,selected=0):
+def request_key(reader,block,src):
+    if not live.translatable(src):
+        return None
+    key=normalize(src)
+    if key in reader.index.exact:
+        return None
+    if isinstance(block,ScreenRegion):
+        if len(key)<2 or screen_key(src) in reader.index.screen:
+            return None
+    elif isinstance(block,Block):
+        # A translation cannot authorize suppression if OCR got the glyphs wrong.
+        tiles=[g.key for g in block.glyphs]
+        if (len(key)<2 or pattern(tiles)!=pattern(key) or
+                any(reader.known.get(k,c)!=c for k,c in zip(tiles,key))):
+            return None
+        # Never submit a paragraph containing a translated or ambiguous line.
+        if len(block.rows)>1 and (len(block.row_sources)!=len(block.rows) or
+                any(len(line)!=len(row) or line in reader.index.exact
+                    for line,row in zip(block.row_sources,block.rows))):
+            return None
+    return key
+
+
+def watch(folder,reader,inspect,running,selected=0,hook=False,interactive=True,on_hook=None,overlay=False,hide=False,paired=False):
+    client=reader.client if not inspect and isinstance(reader,Recognizer) else None
+    try:
+        return _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overlay,hide,paired,client)
+    finally:
+        if client:
+            client.close()
+
+
+def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overlay,hide,paired,client):
     path=folder/'frame.bin'
     last=None
     serial=seq=0
     previous=None
+    previous_time=0
     next_send=0
     candidates=[]
     reply=None
+    history=[]
+    pending=None
     while running():
         time.sleep(.005)
-        choice=selection() if inspect else None
+        choice=selection() if interactive and inspect and not hook else None
         try:
             stamp=path.stat().st_mtime_ns
             if stamp!=last:
                 seq,candidates=decode_candidates(path.read_bytes())
+                if hook!=bool(candidates and isinstance(candidates[0],luna_hook.HookLine)):
+                    raise ValueError('取词模式与模拟器不一致，请检查 Universal 构建版本。')
                 last=stamp
                 reply=None
+                pending=None
+                history=[]
+                if client and not candidates:
+                    client.select()
                 if choice is None:
                     choice=selected
             if choice is not None and candidates:
                 selected=choice
                 if selected>=len(candidates):
                     reply=None
+                    if client:
+                        client.select()
                     continue
                 block=candidates[selected]
                 reply=None
-                if inspect:
+                history=[]
+                if inspect and not hook:
                     print(f'#{seq} 区域 {selected+1}/{len(candidates)}  {block.rect}',flush=True)
                     reply=block,''
                 if reader:
@@ -368,47 +470,171 @@ def watch(folder,reader,inspect,running,selected=0):
                     except (OSError,RuntimeError) as error:
                         print(f'日语 OCR 不可用，仅高亮候选区域。{error}',file=sys.stderr)
                         reader=None
+                        if client:
+                            client.select()
+                            client.close()
+                            client=None
                         inspect=True
                         reply=block,''
                         continue
-                    if (src,zh)!=previous or inspect:
-                        print(f'#{seq} {src}  →  {zh or "保留原文"}',flush=True)
+                    eligible=not inspect and (not hook or block.channel=='text1' or
+                                               (overlay and block.channel not in ('text2','choice')))
+                    key=request_key(reader,block,src) if client and eligible and not zh else None
+                    status=zh or ('等待 Luna' if key else '保留原文')
+                    if hook:
+                        now=time.monotonic()
+                        duplicate=False
+                        if previous and src:
+                            channel, prior=previous
+                            duplicate=channel==block.channel and (
+                                (channel=='kenka' and src in prior) or
+                                (src==prior and (channel=='kenka_alt' or now-previous_time<.5)))
+                        previous=block.channel,src
+                        previous_time=now
+                        # Suppress duplicate console lines only. The renderer needs
+                        # a fresh sequence even if the same sentence occurs twice.
+                        if not duplicate:
+                            if on_hook:
+                                on_hook(seq,block.channel,bool(src.strip()),bool(zh))
+                            message=' '.join(src.split()) or '（空白或解码失败）'
+                            print(f'#{seq} {block.channel} {message}  →  {status}',flush=True)
+                    elif (src,zh)!=previous or inspect:
+                        print(f'#{seq} {src}  →  {status}',flush=True)
                         previous=src,zh
-                    if zh and not inspect:
+                    if zh and eligible:
                         reply=block,zh
+                    if client:
+                        client.select(key,src)
+                        if key:
+                            pending=(seq,block,key)
+                            # Supply the source pattern early for typewriter detection.
+                            # An empty automatic reply never hides the current text.
+                            if hook and hide and block.automatic:
+                                reply=block,''
+                    if (not inspect and hook and overlay and block.channel not in ('text2','choice')
+                            and (block.automatic or (paired and block.channel=='tsuki'))):
+                        history=[(s,reader.index.exact.get(normalize(s)) or '') for s in block.prior]
+                        if any(v for _,v in history):
+                            reply=block,zh
                 next_send=0
+            if client:
+                for key,source,translated in client.drain():
+                    if translated:
+                        reader.index.fallback({source:translated})
+                        # Only refresh a previous paragraph if this frame listed
+                        # it explicitly. The renderer still checks its geometry.
+                        if any(normalize(s)==key and not v for s,v in history):
+                            history=[(s,reader.index.exact.get(normalize(s)) or '') for s,_ in history]
+                            if not reply:
+                                reply=block,''
+                            next_send=0
+                    # A completed request may populate the cache after a page turn.
+                    # Only the currently selected block may publish its caption.
+                    if pending and pending[0]==seq and key==pending[2]:
+                        current=pending[1]
+                        pending=None
+                        if translated:
+                            zh=reader.index.exact.get(key)
+                            if zh:
+                                reply=current,zh
+                                next_send=0
+                                if hook and on_hook:
+                                    on_hook(seq,current.channel,True,True)
+                                print(f'#{seq} Luna → {zh}',flush=True)
+                        elif not any(v for _,v in history):
+                            reply=None
             if reply and time.monotonic()>=next_send:
                 serial+=1
-                respond(folder,seq,serial,*reply)
+                respond(folder,seq,serial,*reply,hide=hide,paired=paired,history=history)
                 next_send=time.monotonic()+.45
         except (FileNotFoundError,PermissionError):
             # A Windows reader may briefly prevent atomic replacement.
             continue
 
 
-def run(title,folder,env,args):
-    mapping=capture.translations(args.db or database(title))
-    inspect=args.inspect or not mapping
-    if args.screen:
+def setup_reader(title,folder,env,args):
+    config=live.Config.from_args(args)
+    seed=None if config.mode=='live' else args.db or database(title)
+    cache=config.path(getattr(args,'translation_root',capture.LOCAL),title)
+    try:
+        if config.engine and seed:
+            if not seed.is_file():
+                raise FileNotFoundError(seed)
+            mapping,machine=live.rows(seed,config.engine)
+        else:
+            mapping,machine=capture.translations(seed),{}
+    except (OSError,sqlite3.Error) as exc:
+        raise ValueError(f'无法读取原译文库 {seed}，请检查文件和表结构。') from exc
+    try:
+        if config.endpoint:
+            live.prepare_cache(cache,seed)
+        manual,cached=live.rows(cache,config.engine,own=True)
+    except (OSError,sqlite3.Error) as exc:
+        print('实时缓存不可用，跳过该缓存。',type(exc).__name__,file=sys.stderr)
+        manual,cached={},{}
+        cache=None
+    index=Index(mapping)
+    for tier in (manual,machine,cached):
+        index.fallback(tier)
+    inspect=args.inspect or not (index.exact or config.endpoint)
+    auto=getattr(args,'auto_layout',False)
+    if auto and inspect:
+        raise ValueError('--auto-layout 需要可用的本地译文或显式启用 Luna 服务')
+    if args.hook:
+        generic=getattr(args,'hook_overlay',False)
+        inspect=inspect or (not generic and (title!=luna_hook.ANGELIQUE or 'LUNAVITA_TRIAL' in env))
+        if inspect:
+            env['LUNAVITA_OBSERVE']='1'
+        elif generic:
+            if not auto:
+                hook_layout.initialize(folder,title,args.app_version)
+            env['LUNAVITA_HOOK_OVERLAY']='1'
+            if getattr(args,'hide_glyphs',False):
+                env['LUNAVITA_HIDE_GLYPHS']='1'
+                if auto:
+                    env['LUNAVITA_AUTO_LAYOUT']='1'
+                    print('自动定位与隐字，忽略游戏显示预设、历史框选和纯色遮罩。')
+                elif title==luna_hook.TSUKI:
+                    env['LUNAVITA_PAIRED_PAGES']='1'
+                if not auto:
+                    print('优先隐藏 F8 范围内的原文字形，无法确认时按遮罩设置显示。')
+        else:
+            luna_hook.initial_cover(folder)
+        print('LunaHook 直接取词，不启动 OCR。' + ('仅在控制台观察。' if inspect else
+              'F8 可调字体与位置偏移。' if auto else '正文命中时显示，F8 调整随字幕遮罩。'))
+    elif args.screen:
         print('画面识别模式，F8 调整遮罩范围。' + ('观察模式，仅高亮。' if inspect else '命中时请开启随字幕遮罩。'))
     elif inspect:
         print('观察模式，只高亮，不隐藏原文。切回控制台按 1–9 选择区域。')
-    print(f'Universal  {title}  译文 {len(mapping)} 条  F8 微调字幕',flush=True)
-    ocr=JapaneseOCR()
-    reader=Recognizer(Index(mapping),ocr)
+    if config.endpoint and inspect:
+        raise ValueError('此入口只观察原文。直接取词翻译请加 --auto-layout 或 --hook-overlay')
+    client=live.Client(config,cache) if config.endpoint else None
+    if client:
+        print('缺译正文将发送至本机 Luna，所选翻译器可能联网。引擎',config.engine or '默认','缓存',cache or '仅内存')
+    print(f'Universal  {title}  本地译文 {len(index.exact)} 条  F8 微调字幕',flush=True)
+    ocr=None if args.hook else JapaneseOCR()
+    return Recognizer(index,ocr,client),inspect
+
+
+def run(title,folder,env,args):
+    reader,inspect=setup_reader(title,folder,env,args)
+    ocr=reader.ocr
     child=subprocess.Popen([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)
     try:
         # Start the language engine during boot, before the first line of dialogue.
         try:
-            ocr.recognize(Image.new('L',(96,48),255))
+            if ocr:
+                ocr.recognize(Image.new('L',(96,48),255))
         except (OSError,RuntimeError) as error:
             print(f'日语 OCR 不可用，仅高亮候选区域。{error}',file=sys.stderr)
             reader=None
             inspect=True
-        watch(folder,reader,inspect,lambda: child.poll() is None,args.region-1)
+        watch(folder,reader,inspect,lambda: child.poll() is None,args.region-1,args.hook,overlay=bool(env.get("LUNAVITA_HOOK_OVERLAY")),
+              hide=bool(env.get("LUNAVITA_HIDE_GLYPHS")),paired=bool(env.get("LUNAVITA_PAIRED_PAGES")))
     except (OSError,RuntimeError,ValueError) as error:
         print(f'识别停止，保留原文。{error}',file=sys.stderr)
     finally:
-        ocr.close()
+        if ocr:
+            ocr.close()
         child.wait()
     return child.returncode

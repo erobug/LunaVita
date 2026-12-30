@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import sqlite3
 import tempfile
-from urllib.parse import urlencode
+from .luna_api import local_server, request_translation
 
 try:
     from engine.ce_pretrans import _norm_src
@@ -26,37 +26,6 @@ except ModuleNotFoundError:
 class FillResult:
     db_path: Path
     stats: dict
-
-
-def _server(endpoint):
-    if not endpoint:
-        return None
-    match = re.fullmatch(r'http://(127\.0\.0\.1|localhost|\[::1\]):([0-9]{1,5})/api/translate', endpoint)
-    if not match or not 0 < int(match[2]) <= 65535:
-        raise ValueError('Expected http://127.0.0.1:PORT/api/translate on the local computer')
-    return ('::1' if match[1] == '[::1]' else '127.0.0.1', int(match[2]))
-
-
-def _translate(server, text, engine, timeout):
-    query = {'text': text}
-    if engine:
-        query['id'] = engine
-    # Direct connection; no system proxies, cookies, or redirect handling.
-    with closing(http.client.HTTPConnection(*server, timeout=timeout)) as conn:
-        conn.request('GET', '/api/translate?' + urlencode(query))
-        response = conn.getresponse()
-        if response.status != 200:
-            raise ValueError('HTTP status')
-        raw = response.read(65537)
-        if len(raw) > 65536:
-            raise ValueError('oversize response')
-    obj = json.loads(raw.decode('utf-8'))
-    if not isinstance(obj, dict) or obj.get('error') or (engine and obj.get('id', engine) != engine):
-        raise ValueError('translator unavailable')
-    result = obj.get('result')
-    if not isinstance(result, str) or not result.strip():
-        raise ValueError('empty translation')
-    return _safe_machine_text(result)
 
 
 def _safe_machine_text(result):
@@ -117,7 +86,7 @@ def fill_missing(sources, db_path, cache_dir, *, endpoint=None, engine=None,
     requests, not cache hits. Repeating a page fetches only outstanding lines.
     Offline builds still include all previously cached translations for this scope.
     """
-    server = _server(endpoint)
+    server = local_server(endpoint)
     if not isinstance(limit, int) or not isinstance(offset, int) or min(limit, offset) < 0:
         raise ValueError('limit and offset must be non-negative integers')
     if not math.isfinite(timeout) or timeout <= 0:
@@ -165,7 +134,8 @@ def fill_missing(sources, db_path, cache_dir, *, endpoint=None, engine=None,
                     continue
                 stats['requested'] += 1
                 try:
-                    result = _translate(server, text, engine, timeout)
+                    _, raw = request_translation(server, text, engine, timeout)
+                    result = _safe_machine_text(raw)
                 except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
                     # Don't expose text or URLs in the status. One outage costs one timeout.
                     stats['error'] = type(exc).__name__

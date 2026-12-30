@@ -1,0 +1,77 @@
+--- a/vita3k/kernel/src/load_self.cpp
++++ b/vita3k/kernel/src/load_self.cpp
+@@ -39,6 +39,12 @@
+ #include <fstream>
+ #include <iomanip>
+ #include <iostream>
++#ifdef LUNAVITA_UNIVERSAL
++#include "../../cpu/src/lunavita_hook.h"
++#endif
++#ifdef LUNAVITA_DISCOVER
++#include "../../cpu/src/lunavita_discover.h"
++#endif
+ 
+ static constexpr uint32_t NID_MODULE_STOP = 0x79F8E492;
+ static constexpr uint32_t NID_MODULE_EXIT = 0x913482A9;
+@@ -808,6 +814,16 @@
+ 
+     for (const auto &[seg, infos] : segment_reloc_info) {
+         LOG_INFO("Loaded module segment {} @ [0x{:08X} - 0x{:08X} / 0x{:08X}] (size: 0x{:08X}) of module {}", seg, infos.addr, infos.addr + infos.size, infos.p_vaddr, infos.size, self_path);
++#ifdef LUNAVITA_UNIVERSAL
++        if (!seg && (self_path == "app0:eboot.bin" || self_path == "app0:/eboot.bin")) {
++            lunavita::hook_mailbox().bind(infos.addr, infos.size);
++#ifdef LUNAVITA_DISCOVER
++            const auto folder = _wgetenv(L"LUNAVITA_DISCOVER");
++            if (folder && *folder && !std::getenv("LUNAVITA_HOOK"))
++                lunavita::discovery::capture().enable(folder, infos.addr, infos.size);
++#endif
++        }
++#endif
+     }
+ 
+     const SceKernelModulePtr kernelModuleInfo = std::make_shared<KernelModule>();
+--- a/vita3k/cpu/src/dynarmic_cpu.cpp
++++ b/vita3k/cpu/src/dynarmic_cpu.cpp
+@@ -38,6 +38,22 @@
+ #include <memory>
+ #include <optional>
+ #include <string>
++#ifdef LUNAVITA_DISCOVER
++#include "lunavita_discover.h"
++
++static void sample_dialogue(uint64_t state, uint64_t site, uint64_t args) {
++    const auto &mem = *reinterpret_cast<const MemState *>(state);
++    for (unsigned i = 0; i < 2; ++i) {
++        const auto p = uint32_t(args >> (32 * i));
++        if (p < 0x80000000u || p >= 0xc0000000u) continue;
++        lunavita::discovery::sample([&](uint8_t *dst, unsigned off, unsigned n) {
++            return copy_from_guest(mem, dst, p + off, n);
++        }, [&](bool wide, const auto &data, unsigned n) {
++            lunavita::discovery::capture().emit(uint32_t(site), unsigned(site >> 32) + i, wide, data, n);
++        });
++    }
++}
++#endif
+ 
+ class ArmDynarmicCP15 : public Dynarmic::A32::Coprocessor {
+ public:
+@@ -172,6 +188,19 @@
+         if (cpu.log_code) {
+             ir.CallHostFunction(&TraceInstruction, ir.Imm64(reinterpret_cast<uint64_t>(this)), ir.Imm64(pc), ir.Imm64(is_thumb));
+         }
++#ifdef LUNAVITA_DISCOVER
++        const auto range = lunavita::discovery::segment.load();
++        if (pc >= uint32_t(range >> 32) && pc < uint32_t(range)) {
++            uint32_t op = 0;
++            if (copy_from_guest(cpu.mem, &op, pc, 4) && lunavita::discovery::entry(is_thumb, op)) {
++                using Dynarmic::A32::Reg;
++                for (unsigned r : {0u, 2u}) {
++                    const auto pair = ir.Pack2x32To1x64(ir.GetRegister(static_cast<Reg>(r)), ir.GetRegister(static_cast<Reg>(r + 1)));
++                    ir.CallHostFunction(&sample_dialogue, ir.Imm64(reinterpret_cast<uint64_t>(&cpu.mem)), ir.Imm64(pc | (uint64_t(r) << 32)), pair);
++                }
++            }
++        }
++#endif
+     }
+ 
+     // Logs and returns true if guest code may not access addr

@@ -11,6 +11,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 import capture
 import font_menu
+import text_style
 import launch_mpk as mpk
 import mages
 import subtitle_controls
@@ -74,7 +75,7 @@ def caption_lines(text, font, width):
     return lines
 
 
-def render_caption(text, font_path, size, limit, dialogue=False):
+def render_caption(text, font_path, size, limit, dialogue=False, style=None):
     # Supersampling keeps stems readable at non-integer window scales.
     scale = 2
     font = ImageFont.truetype(str(font_path), size*scale)
@@ -85,7 +86,9 @@ def render_caption(text, font_path, size, limit, dialogue=False):
     draw = ImageDraw.Draw(image)
     for i, line in enumerate(lines):
         draw.text((PAD*scale, (pitch*i+pitch//2)*scale),line,anchor='lm',font=font,
-                  fill='#ffffff',stroke_width=3,stroke_fill=(11,16,26,230))
+                  fill='#ffffff',stroke_width=0 if style else 3,stroke_fill=(11,16,26,230))
+    if style:
+        image=text_style.compose(image.getchannel('A'),style,scale)
     # The native end-of-line icon follows the number of marker glyphs, not
     # the overlay. Leave a full cell beyond the ink on the last row.
     image.info['cells'] = COLS*(len(lines)-1)+math.ceil(font.getlength(lines[-1])/scale/CELL)+1
@@ -135,7 +138,9 @@ def prepare(game, folder, db, font_path=None, size=None):
 
     # Position, size and the active face do not affect the master strips.
     signature = hashlib.sha256()
-    for source in (__file__, mages.__file__, subtitle_controls.__file__):
+    style=text_style.Style.read(folder) if (folder/'effects.txt').is_file() else None
+    signature.update(repr(style).encode())
+    for source in (__file__, mages.__file__, subtitle_controls.__file__, text_style.__file__):
         signature.update(Path(source).read_bytes())
     signature.update(json.dumps(lookup,sort_keys=True).encode())
     for f in faces:
@@ -172,7 +177,7 @@ def prepare(game, folder, db, font_path=None, size=None):
         limit = BODY_WIDTH + 2*PAD if dialogue else 782
         # Each face has its own transparent strip. The renderer selects it
         # instantly and scales from the 30px master, without rebuilding MPK.
-        variants = [render_caption(text, f.path, 30, limit, dialogue) for f in faces]
+        variants = [render_caption(text, f.path, 30, limit, dialogue,style) for f in faces]
         images[i] = max(variants, key=lambda im: im.height)
         cells = max(im.info['cells'] for im in variants)
         replacements[i] = token * (cells if dialogue else len(line.source))
@@ -213,6 +218,7 @@ def main():
         if args.prepare:
             return 0
         env = dict(os.environ,LUNAVITA_MPK=str(SESSION), LUNAVITA_SUBTITLES=str(SESSION), LUNAVITA_MENU=str(SESSION))
+        env.update(font_menu.panel_env(mpk.TITLE,'subtitles'))
         for key in ('VITA3K_QR_SESSION','LUNAVITA_TRACE','LUNAVITA_OCR'):
             env.pop(key,None)
         return subprocess.call([EXE,'--frontend','sdl','-r',mpk.TITLE],cwd=EXE.parent,env=env)

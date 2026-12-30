@@ -91,6 +91,10 @@ struct FontPanel final : ::overlay::overlay {
             number(dialogue?v.x:v.nx,615,true);
             number(dialogue?v.y:v.ny,773,true);
 #ifdef LUNAVITA_UNIVERSAL
+            if (std::getenv("LUNAVITA_AUTO_LAYOUT")) {
+                if (notice<0) draw(failed.get(),100,118);
+                return result;
+            }
             const auto &c=control.box;
             draw(covers[c.mode+(control.edit?3:0)].get(),80,158);
             ::overlay::overlay_element chip;

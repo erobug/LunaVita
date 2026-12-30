@@ -24,6 +24,11 @@ def settings(folder, faces, custom=None, size=None):
         pass
     if custom:
         active = fonts.CUSTOM
+    if active == fonts.CUSTOM:
+        try:
+            fonts.validate_font(fonts.custom_path(folder))
+        except (ValueError, OSError):
+            active = keys[0]
     if size is not None:
         values[0] = size
     limits = [(18,30),(-100,60),(-180,30),(-72,72),(-90,140)]
@@ -33,7 +38,7 @@ def settings(folder, faces, custom=None, size=None):
     return active,values
 
 
-def font_choices(folder, custom=None):
+def font_choices(folder, custom=None, reserve=False):
     folder.mkdir(exist_ok=True,parents=True)
     if custom:
         fonts.write_setting(folder/'custom-font.txt',str(fonts.validate_font(custom)))
@@ -42,6 +47,11 @@ def font_choices(folder, custom=None):
     for item in fonts.catalogue(folder):
         if item.path and (item.path!=default or item.key==fonts.CUSTOM):
             faces.append(item)
+    if reserve:
+        if len(faces)>1 and faces[1].key==fonts.CUSTOM:
+            faces[1]=fonts.Face(fonts.CUSTOM,'自选字体',faces[1].path)
+        else:
+            faces.insert(1,fonts.Face(fonts.CUSTOM,'自选字体',default))
     return faces[:8]
 
 
@@ -56,6 +66,7 @@ def menu_image(face):
         label((x0+x1)//2,y,text,16,BG if active else WHITE,True)
     label(102,35,'LunaVita',19,MINT,True,'lm')
     label(214,35,'字幕微调',17,WHITE,True,'lm')
+    button(424,613,35,'字体效果与自选')
     button(628,720,35,'取消')
     button(728,860,35,'保存并返回',True)
     for left,right in [(100,354),(374,516),(535,674),(693,855)]:
@@ -88,7 +99,7 @@ def menu(folder, faces, custom=None, size=None):
     return current
 
 
-def cover_menu(folder):
+def cover_menu(folder, linked_only=False):
     """Universal only. Coordinates match FontMenu::cover_input in Vita space."""
     for index in range(6):
         edit,mode=divmod(index,3)
@@ -103,7 +114,7 @@ def cover_menu(folder):
         label(126,185,'遮罩',MINT,17,True)
         button(160,212,'关',mode==0)
         button(220,304,'随字幕',mode==1)
-        button(312,392,'常驻',mode==2)
+        button(312,392,'常驻*' if linked_only else '常驻',mode==2)
         button(410,506,'')
         draw.rectangle((340,16,361,37),outline=WHITE)
         label(472,185,'取色',WHITE,16,True)
@@ -112,6 +123,8 @@ def cover_menu(folder):
         label(788,185,'×',MUTED)
         tips=('拖动框内移动  ·  拉边角缩放  ·  框外拖动重画  ·  Tab 隐藏菜单  ·  完成调整后可移动字幕'
               if edit else '随字幕只遮住命中的对白区域  ·  常驻会一直遮挡画面，包括未翻译的原文')
+        if linked_only and not edit:
+            tips='取色后框选原文，避开头像和翻页符号   ·   * 直接取词字幕中常驻也只在命中时遮挡'
         label(480,222,tips,MUTED,15)
         image.save(folder/f'cover{index}.png')
     for i,text in enumerate(('点击对话框底色取色  ·  Esc 或点击此处取消',

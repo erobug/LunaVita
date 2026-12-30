@@ -1,0 +1,9 @@
+--- a/vita3k/renderer/src/scene.cpp
++++ b/vita3k/renderer/src/scene.cpp
+@@ -263,5 +263,5 @@
+     SceGxmIndexFormat format = helper.pop<SceGxmIndexFormat>();
+     Ptr<const void> indices = helper.pop<Ptr<const void>>();
+-    const std::uint32_t count = helper.pop<const std::uint32_t>();
++    std::uint32_t count = helper.pop<const std::uint32_t>();
+     const std::uint32_t instance_count = helper.pop<const std::uint32_t>();
+     const std::int32_t base_vertex = helper.pop<const std::int32_t>();

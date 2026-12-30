@@ -1,0 +1,16 @@
+--- a/vita3k/renderer/src/scene.cpp
++++ b/vita3k/renderer/src/scene.cpp
+@@ -285,7 +285,12 @@
+             target->color_observed_without_surface = true;
+         }
+     }
+-    const bool skip_color_output = !has_color_surface && !record.is_maskupdate && !(target && target->color_observed_without_surface);
++    bool skip_color_output = !has_color_surface && !record.is_maskupdate && !(target && target->color_observed_without_surface);
++#ifdef LUNAVITA_UNIVERSAL
++    if (has_color_surface && !record.is_maskupdate && type == SCE_GXM_PRIMITIVE_TRIANGLES && instance_count == 1)
++        skip_color_output = lunavita::hide_glyphs(render_context, mem, indices, count, format, base_vertex);
++#endif
++
+     if (record.skip_color_output != skip_color_output) {
+         record.skip_color_output = skip_color_output;
+         if (renderer.current_backend == Backend::Vulkan)

@@ -1,0 +1,12 @@
+--- a/vita3k/renderer/src/state_set.cpp
++++ b/vita3k/renderer/src/state_set.cpp
+@@ -123,6 +123,9 @@
+     renderer::ShaderProgram *program = is_vertex ? reinterpret_cast<ShaderProgram *>(render_context->record.vertex_program.get(mem)->renderer_data.get())
+                                                  : reinterpret_cast<ShaderProgram *>(render_context->record.fragment_program.get(mem)->renderer_data.get());
+ 
++#ifndef LUNAVITA_UNIVERSAL
++    if (is_vertex) lunavita::native_uniform(render_context,mem,data,size,block_num);
++#endif
+     switch (renderer.current_backend) {
+     case Backend::OpenGL:
+         gl::set_uniform_buffer(*reinterpret_cast<gl::GLContext *>(render_context), program, is_vertex, block_num, size, data.get(mem));

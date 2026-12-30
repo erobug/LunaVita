@@ -20,6 +20,18 @@ class FontMenu {
     CaptionOptions::Values initial{};
     bool dragging = false;
     float last_x = 0, last_y = 0;
+    void effects_window() {
+        const char *python=SDL_getenv("LUNAVITA_PANEL_PY"), *app=SDL_getenv("LUNAVITA_PANEL_APP");
+        const char *title=SDL_getenv("LUNAVITA_PANEL_GAME"), *mode=SDL_getenv("LUNAVITA_PANEL_MODE");
+        if (!python || !app || !title || !mode) return;
+        const char *argv[]={python,"-B","-X","utf8",app,"--editor",title,mode,nullptr};
+        if (auto process=SDL_CreateProcess(argv,false)) {
+            SDL_DestroyProcess(process);
+            // Return to live rendering so the colour picker sees the game.
+            if (caption_options().enabled) finish_caption(true);
+            else toggle();
+        } else SDL_Log("LunaVita: %s",SDL_GetError());
+    }
 #ifdef LUNAVITA_UNIVERSAL
     Cover saved_cover;
     CoverDrag cover_drag;
@@ -38,6 +50,7 @@ class FontMenu {
     }
 
     bool cover_input(const SDL_Event &e,SDL_Window *window) {
+        if (std::getenv("LUNAVITA_AUTO_LAYOUT")) return false;
         auto view=caption_options().cover.read();
         auto &box=view.box;
         if (e.type==SDL_EVENT_KEY_DOWN) {
@@ -233,7 +246,8 @@ class FontMenu {
             }
             if (event.button.button != SDL_BUTTON_LEFT) return;
             float x=(event.button.x-w/2.f)/scale+480, y=(event.button.y-h/2.f)/scale+272;
-            if (y>=58 && y<=102) {
+            if (x>=424 && x<=613 && y>=16 && y<=54) effects_window();
+            else if (y>=58 && y<=102) {
                 if (x>=100 && x<=138) adjust(0,0,0,-1);
                 else if (x>=316 && x<=354) adjust(0,0,0,1);
                 else if (x>=374 && x<=412) adjust(0,0,-1);
@@ -318,6 +332,7 @@ class FontMenu {
 
     void click(float x, float y) {
         const int index = panel->selected.load();
+        if (x>=480 && x<=660 && y>=47 && y<=91) {effects_window();return;}
         if ((x >= 813 && x <= 865 && y >= 44 && y <= 95)
             || (x >= 584 && x < 710 && y >= 448 && y <= 492)) {
             toggle();

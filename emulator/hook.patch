@@ -1,0 +1,64 @@
+--- a/vita3k/cpu/src/dynarmic_cpu.cpp
++++ b/vita3k/cpu/src/dynarmic_cpu.cpp
+@@ -17,6 +17,13 @@
+ 
+ #include "cpu/common.h"
+ #include <cpu/arm.h>
++#ifdef LUNAVITA_UNIVERSAL
++#include "lunavita_hook.h"
++#include <mem/functions.h>
++#include <mem/state.h>
++#include <dynarmic/frontend/A32/a32_types.h>
++#endif
++
+ #include <cpu/impl/dynarmic_cpu.h>
+ #include <cpu/state.h>
+ #include <util/log.h>
+@@ -121,7 +128,47 @@
+         LOG_TRACE("{} ({}): {} {}", log_hex(self_), self.cpu.thread_id, log_hex(address), disassembly);
+     }
+ 
++#ifdef LUNAVITA_UNIVERSAL
++    static void read_luna_text(uint64_t self, uint64_t source, uint64_t argument) {
++        const auto &mem = reinterpret_cast<ArmDynarmicCallback *>(self)->cpu.mem;
++        lunavita::HookEvent event;
++        event.started = std::chrono::steady_clock::now();
++        event.channel = static_cast<lunavita::Channel>(source);
++        const auto addr = uint32_t(argument);
++        if (addr && addr <= UINT32_MAX - event.bytes.size()) {
++            if (lunavita::wide_channel(event.channel)) {
++                event.length = lunavita::read_wide(event, [&](char *dst, uint32_t offset) {
++                    return copy_from_guest(mem, dst, addr + offset, 2);
++                });
++            } else {
++                const int n = strncpy_from_guest(mem, event.bytes.data(), addr, uint32_t(event.bytes.size()));
++                if (n > 0 && size_t(n) < event.bytes.size())
++                    event.length = n;
++            }
++        }
++        // An invalid or empty string still retires the previous caption.
++        lunavita::hook_mailbox().post(event, reinterpret_cast<ArmDynarmicCallback *>(self)->cpu.thread_id);
++    }
++#endif
++
+     void PreCodeTranslationHook(bool is_thumb, Dynarmic::A32::VAddr pc, Dynarmic::A32::IREmitter &ir) override {
++#ifdef LUNAVITA_UNIVERSAL
++        const auto title = lunavita::hook_mailbox().title;
++        if (!title.empty()) {
++            if (auto rule = lunavita::hook_mailbox().lookup(pc)) {
++                if (lunavita::dynamic(rule->channel)) {
++                    uint32_t op = 0;
++                    if (!copy_from_guest(cpu.mem, &op, pc, 4) || !lunavita::guest_entry(is_thumb, op)) return;
++                }
++                using Dynarmic::A32::Reg;
++                const bool alt = lunavita::hook_mailbox().alternate;
++                if ((rule->channel == lunavita::Channel::kenka && alt) ||
++                    (rule->channel == lunavita::Channel::kenka_alt && !alt)) return;
++                auto address = ir.GetRegister(static_cast<Reg>(rule->reg));
++                ir.CallHostFunction(&read_luna_text, ir.Imm64(reinterpret_cast<uint64_t>(this)), ir.Imm64(uint64_t(rule->channel)), ir.Pack2x32To1x64(address, ir.Imm32(0)));
++            }
++        }
++#endif
+         if (cpu.log_code) {
+             ir.CallHostFunction(&TraceInstruction, ir.Imm64(reinterpret_cast<uint64_t>(this)), ir.Imm64(pc), ir.Imm64(is_thumb));
+         }

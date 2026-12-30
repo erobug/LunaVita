@@ -1,4 +1,4 @@
-"""LunaVita Universal: recognize small GXM glyph draws in an unmodified game."""
+"""LunaVita Universal: direct text, GXM glyphs or screen OCR in an unmodified game."""
 import argparse
 from dataclasses import dataclass
 import os
@@ -9,6 +9,9 @@ import sys
 from PIL import Image
 
 import capture
+import luna_hook
+import hook_profiles
+import live_translation
 from launch_qr import ROOT, UX, portable_lock, check_app, check_portable
 import subtitle_controls
 
@@ -103,39 +106,83 @@ def database(title):
     return path if path.is_file() else None
 
 
+def prepare(title,exe,folder,args):
+    """Initialize one locked portable session, using the specified working directory."""
+    alternate=getattr(args,'hook_alt',False)
+    if alternate and (title!=luna_hook.KENKA or not args.hook):
+        raise ValueError('--hook-alt 仅供 PCSG00829 --hook 测试第二入口')
+    check_portable(title,exe)
+    check_app(UX/'app'/title,title)
+    if args.hook:
+        sfo=(UX/'app'/title/'sce_sys/param.sfo').read_bytes()
+        trial=hook_profiles.resolve(title,sfo,args)
+        args.app_version=hook_profiles.version(sfo)
+    if folder.resolve()!=folder:
+        raise ValueError('Redirected Universal folder')
+    faces=subtitle_controls.font_choices(folder,args.font,reserve=True)
+    subtitle_controls.menu(folder,faces,args.font)
+    subtitle_controls.cover_menu(folder,linked_only=args.hook_overlay)
+    (folder/'fonts.txt').write_text(''.join(str(f.path)+'\n' for f in faces),encoding='utf8')
+    for name in ('frame.bin','reply.txt'):
+        (folder/name).unlink(missing_ok=True)
+    env=dict(os.environ,LUNAVITA_UNIVERSAL=str(folder),LUNAVITA_MENU=str(folder),
+             LUNAVITA_SUBTITLES=str(folder))
+    env.update(subtitle_controls.fonts.panel_env(title,'auto-layout' if args.auto_layout else 'universal'))
+    for key in ('VITA3K_QR_SESSION','LUNAVITA_MPK','LUNAVITA_OCR','LUNAVITA_TRACE'):
+        env.pop(key,None)
+    env.pop('LUNAVITA_SCREEN',None)
+    env.pop('LUNAVITA_HOOK',None)
+    env.pop('LUNAVITA_DISCOVER',None)
+    env.pop('LUNAVITA_OBSERVE',None)
+    env.pop('LUNAVITA_HOOK_ALT',None)
+    env.pop('LUNAVITA_TRIAL',None)
+    env.pop('LUNAVITA_REGISTER',None)
+    env.pop('LUNAVITA_HOOK_OVERLAY',None)
+    env.pop('LUNAVITA_HIDE_GLYPHS',None)
+    env.pop('LUNAVITA_PAIRED_PAGES',None)
+    env.pop('LUNAVITA_AUTO_LAYOUT',None)
+    if alternate:
+        env['LUNAVITA_HOOK_ALT']='1'
+    if args.hook:
+        env['LUNAVITA_HOOK']=title
+        if trial:
+            env['LUNAVITA_TRIAL']=trial
+        elif args.register:
+            env['LUNAVITA_REGISTER']=args.register[1]
+    if args.screen:
+        env['LUNAVITA_SCREEN']='1'
+    return env
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('title',nargs='?')
     mode=p.add_mutually_exclusive_group()
     mode.add_argument('--probe',action='store_true',help='仅采集最新一组绘制')
     mode.add_argument('--inspect',action='store_true',help='高亮候选区域，保留日文')
-    p.add_argument('--screen',action='store_true',help='用 F8 遮罩范围读取模拟器画面，仅精确查库')
+    source=p.add_mutually_exclusive_group()
+    source.add_argument('--screen',action='store_true',help='用 F8 遮罩范围读取模拟器画面，仅精确查库')
+    source.add_argument('--hook',action='store_true',help='按游戏规则直接读取整句，不使用 OCR')
     p.add_argument('--region',type=int,choices=range(1,10),default=1,help='按字数排序的候选区域编号')
     p.add_argument('--db',type=Path,help='本机预翻译 SQLite')
+    p.add_argument('--hook-alt',action='store_true',help='PCSG00829 直接取词第二入口')
     p.add_argument('--font',type=Path,help='本机中文字体文件')
+    p.add_argument('--blind',action='store_true',help='按盲排候选编号试跑')
+    hook_profiles.options(p)
+    live_translation.options(p)
     args=p.parse_args()
-    if args.screen and args.region!=1:
-        p.error('画面模式只有一个区域，请在 F8 中调整范围')
+    hook_profiles.validate(args)
+    live_translation.Config.from_args(args)
+    if args.blind and not args.candidate:
+        p.error("--blind 需要 --candidate")
+    if (args.screen or args.hook) and args.region!=1:
+        p.error('此模式只有一个区域，请在 F8 中调整范围')
+    if args.hook and args.probe:
+        p.error('直接取词请用 --inspect 观察原文')
     title=capture.select_title(args.title)
     with portable_lock():
-        check_portable(title,EXE)
-        check_app(UX/'app'/title,title)
-        folder=ROOT/'universal'/title
-        if folder.resolve()!=folder:
-            raise ValueError('Redirected Universal folder')
-        faces=subtitle_controls.font_choices(folder,args.font)
-        subtitle_controls.menu(folder,faces,args.font)
-        subtitle_controls.cover_menu(folder)
-        (folder/'fonts.txt').write_text(''.join(str(f.path)+'\n' for f in faces),encoding='utf8')
-        for name in ('frame.bin','reply.txt'):
-            (folder/name).unlink(missing_ok=True)
-        env=dict(os.environ,LUNAVITA_UNIVERSAL=str(folder),LUNAVITA_MENU=str(folder),
-                 LUNAVITA_SUBTITLES=str(folder))
-        for key in ('VITA3K_QR_SESSION','LUNAVITA_MPK','LUNAVITA_OCR','LUNAVITA_TRACE'):
-            env.pop(key,None)
-        env.pop('LUNAVITA_SCREEN',None)
-        if args.screen:
-            env['LUNAVITA_SCREEN']='1'
+        folder=ROOT/('auto-layout' if args.auto_layout else 'universal')/title
+        env=prepare(title,EXE,folder,args)
         if args.probe:
             return subprocess.call([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)
         from universal_match import run
@@ -143,4 +190,7 @@ def main():
 
 
 if __name__=='__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError,ValueError,RuntimeError) as error:
+        sys.exit(str(error))

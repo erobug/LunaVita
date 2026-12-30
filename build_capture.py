@@ -6,6 +6,11 @@ from prepare_emulator import ROOT, DEST, REV, git, main
 universal = '--universal' in sys.argv
 if universal:
     sys.argv.remove('--universal')
+pilot = '--pilot' in sys.argv
+if pilot:
+    sys.argv.remove('--pilot')
+    if not universal:
+        sys.exit('--pilot requires --universal')
 menu = '--menu' in sys.argv
 qr_subtitles = '--qr-subtitles' in sys.argv
 subtitles = '--subtitles' in sys.argv or qr_subtitles or universal
@@ -27,20 +32,35 @@ out = ROOT/('build/subtitles' if subtitles else 'build/mpk' if mpk else 'build/m
 if qr_subtitles:
     out = ROOT/'build/qr-subtitles'
 if universal:
-    out = ROOT/'build/universal'
+    out = ROOT/('build/pilot' if pilot else 'build/universal')
 out.mkdir(exist_ok=True)
 commands = subprocess.check_output(['ninja', '-f', 'build-Release.ninja', '-t', 'commands', 'Vita3K.exe'],
                                    cwd=build, encoding='utf8').splitlines()
 objects = []
+if pilot:
+    # Only compile VitaPilot's two input units. The SDL session must keep
+    # LunaVita's F8 changes. Set no-activate hints in the launch environment.
+    import importlib.util
+    script = ROOT.parent/'VitaPilot/bridge/build.py'
+    spec = importlib.util.spec_from_file_location('pilot_bridge_build', script)
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    if bridge.REV != REV or bridge.BUILD.resolve() != build.resolve():
+        raise RuntimeError('VitaPilot and LunaVita need the same Vita3K revision and object tree')
+    bridge.OUT = out
+    for unit in ('app/src/app_init.cpp', 'ctrl/src/ctrl.cpp'):
+        objects.append(bridge.compile_unit(commands, 'vita3k/'+unit))
 paths = ['sdl-frontend/src/session.cpp', 'renderer/src/renderer.cpp', 'io/src/io.cpp'] if menu else [
     'renderer/src/lunavita_ocr.cpp', 'renderer/src/batch.cpp', 'io/src/io.cpp',
     *(f'modules/{m}/{m}.cpp' for m in ('SceLibc', 'SceLibKernel', 'ScePgf'))]
-if subtitles:
+if subtitles or menu:
     paths = ['renderer/src/scene.cpp', 'renderer/src/state_set.cpp', 'renderer/src/renderer.cpp',
              'sdl-frontend/src/session.cpp', 'io/src/io.cpp']
 if universal:
     paths.remove('io/src/io.cpp')  # Do not link the virtual translation sessions.
     paths.append('renderer/src/batch.cpp')  # Optional OCR of the game framebuffer.
+    paths.append('cpu/src/dynarmic_cpu.cpp')  # Opt-in guest text events.
+    paths.append('kernel/src/load_self.cpp')  # Bind candidates to eboot segment 0.
 for path in paths:
     src = DEST/'vita3k'/path
     old = source/'vita3k'/path.replace('lunavita_ocr.cpp', 'batch.cpp')
@@ -49,6 +69,10 @@ for path in paths:
     obj = out/(src.stem+'.obj')
     if universal:
         opts += ' /DLUNAVITA_UNIVERSAL'
+        if pilot and path.startswith(('cpu/', 'kernel/')):
+            opts += ' /DLUNAVITA_DISCOVER'
+        if path.startswith('cpu/'):
+            opts += f' /I"{old.parent}"'
     rsp = obj.with_suffix('.rsp')
     rsp.write_text(opts+f' /I"{source}/external/miniz" /Fo"{obj}" /c "{src}"', encoding='utf8')
     subprocess.run(['cl.exe', '@'+str(rsp)], cwd=build, check=True)
@@ -71,7 +95,7 @@ if qr_subtitles:
     exe = ROOT/'local/bin/Vita3K-QR-Subtitles.exe'
 if universal:
     # Stage both programs outside the live portable installation until link succeeds.
-    exe = out/'Vita3K-Universal.exe'
+    exe = out/('Vita3K-Universal-Pilot.exe' if pilot else 'Vita3K-Universal.exe')
     subprocess.run(['cl.exe','/nologo','/std:c++20','/EHsc','/O2','/utf-8',
                     '/Fo:'+str(out/'ocr.obj'),'/Fe:'+str(exe.parent/'LunaVita-OCR.exe'),
                     str(ROOT/'emulator/universal_ocr.cpp')],cwd=out,check=True)
@@ -82,4 +106,6 @@ if universal:
     from launch_qr import portable_lock
     with portable_lock():
         for binary in (exe, out/'LunaVita-OCR.exe'):
+            if pilot and binary != exe and (ROOT/'local/bin'/binary.name).exists():
+                continue
             binary.replace(ROOT/'local/bin'/binary.name)

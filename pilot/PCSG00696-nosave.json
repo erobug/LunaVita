@@ -1,0 +1,26 @@
+[
+  {
+    "name": "nosave",
+    "box": [
+      0.29,
+      0.335,
+      0.71,
+      0.688
+    ],
+    "match": "2tHs4fTp8ej//////////uTe+fX7+fPj//77///+//z48u/u7u7y7v/m7uzy5vPg4vLm4uDr6OHv//////////f99vTo9u/z7fv5/fj////w4Nzc6+fx7e7e4uDx//////////////////////////////n5////9eXl5eHm+f/////W1vP//+rS1szL2/H/+f/////////57e3t7e78/w==",
+    "limit": 1.8,
+    "press": "left"
+  },
+  {
+    "name": "yes",
+    "box": [
+      0.29,
+      0.335,
+      0.71,
+      0.688
+    ],
+    "match": "2tHs4fTp8ej//////////uTe+fX7+fPj//77///+//z48u/u7u7y7v/m7uzy5vPg4vLm4uDr6OHv//////////f99vTo9u/z7fv5/fj////w4Nzc6+fx7e7e4uDx///////////////////////////15OPi5OX4//////f/////6tzGxNjc7//s7N7b/P//+fns7uzs7fz//////f///w==",
+    "limit": 1.8,
+    "press": "circle"
+  }
+]

@@ -18,9 +18,18 @@
 #include <set>
 #include <vector>
 
+namespace lunavita {
+// Guest pages can be mapped to unrelated host allocations. Borrow a direct
+// pointer only for a single host run, otherwise leave the game draw intact.
+inline bool contiguous_guest(const MemState &mem,uint32_t addr,uint32_t bytes) {
+    return is_valid_addr_len(mem,addr,bytes) && host_run_len(mem,addr,bytes)==bytes;
+}
+}
+
 #ifdef LUNAVITA_UNIVERSAL
 #include "lunavita_universal.h"
 #else
+#include "lunavita_native.h"
 namespace lunavita {
 struct Caption {
     int order;
@@ -151,6 +160,7 @@ inline FontDraws &draws() {
 }
 
 inline void caption_texture(const void *ctx, unsigned index, const SceGxmTexture &texture) {
+    if (!index && native_style().active()) native_texture(ctx,texture);
     auto &s = draws();
     if (s.folder.empty() || index || s.failed)
         return;
@@ -164,6 +174,7 @@ inline void caption_texture(const void *ctx, unsigned index, const SceGxmTexture
 // draw, as a texture binding may span multiple glyphs or presentations.
 inline bool caption_draw(const renderer::Context *ctx, const MemState &mem, Ptr<const void>,
     unsigned count, SceGxmIndexFormat, int) {
+    if (native_style().active()) native_style().draw(ctx,mem,count);
     auto &s = draws();
     if (s.folder.empty() || s.failed)
         return false;
@@ -171,7 +182,7 @@ inline bool caption_draw(const renderer::Context *ctx, const MemState &mem, Ptr<
     const auto [addr,w,h] = s.fonts[ctx];
     if (s.qr) {
         const unsigned stride = (w+7u)&~7u;
-        if (!addr || count!=6 || !is_valid_addr_len(mem,addr,stride*h))
+        if (!addr || count!=6 || !contiguous_guest(mem,addr,stride*h))
             return false;
         const int id = qr_marker({Ptr<const uint8_t>(addr).get(mem),stride*h},w,stride);
         if (!id || !s.total || id>512+(s.total+511)/512)
@@ -179,7 +190,7 @@ inline bool caption_draw(const renderer::Context *ctx, const MemState &mem, Ptr<
         s.pending.insert(id);
         return true;
     }
-    if (!addr || !is_valid_addr_len(mem, addr, 24))
+    if (!addr || !contiguous_guest(mem, addr, 24))
         return false;
     const auto *p = Ptr<const uint8_t>(addr).get(mem);
     static constexpr uint8_t sig[] = { 1,0,1,1,0,1,0,0,1,1,1,0,0,1,0,1 };
@@ -197,6 +208,7 @@ inline bool caption_draw(const renderer::Context *ctx, const MemState &mem, Ptr<
 }
 
 inline void caption_frame(overlay::display_manager *manager) {
+    native_style().frame(manager);
     auto &s = draws();
     if (s.folder.empty() || s.failed || !caption_options().enabled)
         return;
@@ -211,6 +223,7 @@ inline void caption_frame(overlay::display_manager *manager) {
             return;
         }
     }
+    if (layer->canvas && layer->canvas->reload()) layer->needs_redraw=true;
     if (caption_options().menu) {
         layer->visible = true;
         s.pending.clear();

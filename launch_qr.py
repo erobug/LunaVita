@@ -121,6 +121,7 @@ def start_session(args, session, items, active):
         return 0
     print('按 F8 打开 LunaVita 字体菜单，保存后下次启动生效。', flush=True)
     env = dict(os.environ, VITA3K_QR_SESSION=str(session.resolve()), LUNAVITA_MENU=str(folder))
+    env.update(font_menu.panel_env(args.title,'menu'))
     return subprocess.call([str(EXE), '--frontend', 'sdl', '-r', args.title], cwd=EXE.parent, env=env)
 
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "lunavita_qr_lines.h"
+#include "lunavita_effects.h"
 #include <overlay/controls.h>
 #include <overlay/font.h>
 #include <util/log.h>
@@ -11,6 +12,9 @@ namespace lunavita {
 // textures by address and upload again when dirty is set.
 struct QrCanvas final : ::overlay::image_info_base {
     QrLines lines;
+    StyleWatch fx;
+    std::filesystem::path folder;
+    std::vector<std::string> keys;
     std::vector<std::filesystem::path> faces;
     std::vector<uint8_t> pixels, mask, outline, font;
     stbtt_fontinfo info{};
@@ -46,6 +50,12 @@ struct QrCanvas final : ::overlay::image_info_base {
     }
 
     void open_fonts(const std::filesystem::path &path, int count, int initial) {
+        folder=path.parent_path();
+        fx.poll(folder);
+        std::ifstream items(folder/"items.txt");
+        std::string key;
+        items>>key;
+        while(items>>key) keys.push_back(key);
         std::ifstream list(path);
         std::string line;
         while (std::getline(list,line)) {
@@ -65,6 +75,32 @@ struct QrCanvas final : ::overlay::image_info_base {
 
     static bool closing(char32_t c) {
         return std::u32string_view(U"。，！？、：；」』）”…,!?").find(c)!=std::u32string_view::npos;
+    }
+
+    // The launcher reserves the same custom index even before a font
+    // has been selected. A panel save publishes effects.txt last.
+    bool reload() {
+        if (!fx.poll(folder)) return false;
+        current=0;
+        std::ifstream settings(folder/"settings.txt");
+        std::string key;
+        if (!(settings>>key) || keys.size()!=faces.size()) return true;
+        auto it=std::find(keys.begin(),keys.end(),key);
+        if (it==keys.end()) return true;
+        const int index=int(it-keys.begin());
+        try {
+            if (key=="custom") {
+                std::ifstream path(folder/"custom-font.txt",std::ios::binary);
+                std::string value;
+                if (!std::getline(path,value)) return true;
+                if (!value.empty() && value.back()=='\r') value.pop_back();
+                faces[index]=std::filesystem::path(std::u8string(value.begin(),value.end()));
+            }
+            if (index!=active || key=="custom") select(index);
+            requested=index;
+            caption_options().font=index;
+        } catch (const std::exception &) { LOG_WARN("LunaVita: font reload failed"); }
+        return true;
     }
 
     void paint(std::u32string_view text) {
@@ -118,6 +154,11 @@ struct QrCanvas final : ::overlay::image_info_base {
                 int y=std::clamp(72*r+36+int(0.37f*scale/stbtt_ScaleForMappingEmToPixels(&info,1.0f))+y0,0,h-gh);
                 stbtt_MakeGlyphBitmap(&info,mask.data()+y*w+x,gw,gh,w,scale,scale,glyph[i]);
             }
+        }
+        if (fx.custom) {
+            composite_text(pixels,mask,w,h,fx.style,60.f/caption_options().size.load());
+            dirty=true;
+            return;
         }
         // Separable dilation for a dark 1.5px outline on a transparent layer.
         for (int y=0; y<h; ++y)

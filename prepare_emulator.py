@@ -10,12 +10,19 @@ ROOT = Path(__file__).resolve().parent
 REV = '070ebb2fcf1a4625f557e35760b0e17b8b1a1f7f'
 DEST = ROOT/'build/Vita3K'
 OVERLAY = ROOT/'emulator'
-FILES = ('vita3k/overlay/include/overlay/lunavita_panel.h', 'vita3k/sdl-frontend/src/lunavita_menu.h',
+FILES = ('vita3k/cpu/src/lunavita_hook.h',
+         'vita3k/cpu/src/lunavita_discover.h',
+         'vita3k/overlay/include/overlay/lunavita_panel.h', 'vita3k/sdl-frontend/src/lunavita_menu.h',
          'vita3k/overlay/include/overlay/lunavita_caption_options.h',
          'vita3k/overlay/include/overlay/lunavita_cover.h',
          'vita3k/renderer/src/lunavita_subtitles.h',
+         'vita3k/renderer/src/lunavita_effects.h',
+         'vita3k/renderer/src/lunavita_native.h',
          'vita3k/renderer/src/lunavita_universal.h',
          'vita3k/renderer/src/lunavita_draws.h',
+         'vita3k/renderer/src/lunavita_glyphs.h',
+         'vita3k/renderer/src/lunavita_page.h',
+         'vita3k/renderer/src/lunavita_auto.h',
          'vita3k/renderer/src/lunavita_qr_marker.h',
          'vita3k/renderer/src/lunavita_qr_lines.h',
          'vita3k/renderer/src/lunavita_qr_canvas.h',
@@ -72,7 +79,7 @@ def main():
         target = DEST/'vita3k/modules'/module/(module+'.cpp')
         if target.resolve() != target:
             raise RuntimeError(f'Redirected module: {target}')
-    for name in ('capture', 'ocr', 'menu', 'subtitles', 'uniform'):
+    for name in ('capture', 'ocr', 'menu', 'subtitles', 'uniform', 'native_style', 'hook', 'discover', 'glyphs', 'page'):
         patch = ['git', 'apply', '--directory=build/Vita3K', 'emulator/'+name+'.patch']
         if subprocess.run(patch + ['--reverse', '--check'], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
             subprocess.run(patch, cwd=ROOT, check=True)
