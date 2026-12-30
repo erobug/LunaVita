@@ -37,9 +37,11 @@
 
 ### ① 引擎特化内嵌 · 交给游戏排版
 
-[![Alice 实机，角色头像旁的原生对白框里显示多行中文](docs/images/native-alice.jpg)](docs/images/native-alice.jpg)
+| 日版原画面 | QuinRose 原生内嵌 |
+|:---:|:---:|
+| [![Crimson Empire 日版，签名后显示「署名完了」](docs/images/native-crimson-ja.png)](docs/images/native-crimson-ja.png) | [![Crimson Empire 中文内嵌，同一处显示「签署完成了」](docs/images/native-crimson-zh.png)](docs/images/native-crimson-zh.png) |
 
-QuinRose 的 Alice。启动时按本地译文库准备脚本和字库，游戏在本次会话中读取替换后的资源，原安装文件保留。换字库后需要重新启动。支持哪些作品取决于各引擎的脚本和字库适配。
+《Crimson Empire》（PCSG00481）开场签名后的同一句对白。LunaVita 根据本地译文库准备脚本和字库，游戏在本次会话中读取这些资源，自行排版并绘制中文。原安装文件保持不变，换字库后需要重新启动。[查看 QuinRose 各作的适配与实测范围](docs/DEVELOPMENT.md#原生回填测试记录)
 
 ### ② 通用阻挡生成型透明外挂 · 保留原来的画框
 
