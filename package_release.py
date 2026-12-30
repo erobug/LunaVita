@@ -18,13 +18,16 @@ STOCK = VITA/'build/pr1-own/bin/Release'
 SHARE = VITA/'build/ci-windows-msvc/vcpkg_installed/x64-windows-static-md/share'
 EXES = ('Vita3K-Universal', 'LunaVita-OCR', 'Vita3K-Luna', 'Vita3K-QR-Subtitles',
         'Vita3K-Subtitles', 'Vita3K-MPK', 'Vita3K-Capture')
-DLLS = ('avcodec-61 avformat-61 avutil-59 discord_game_sdk icuuc Qt6Core Qt6Gui '
+# icuuc.dll in the deployment tree is a copy of the Windows system component.
+DLLS = ('avcodec-61 avformat-61 avutil-59 discord_game_sdk Qt6Core Qt6Gui '
         'Qt6Multimedia Qt6Network Qt6Svg Qt6Widgets swresample-5 swscale-8').split()
 RESOURCES = {'icons': '.png .svg', 'data': '.qss .svg', 'plugins': '.dll',
              'shaders-builtin': '.vert .frag .spv .h .comp .hlsl', 'translations': '.qm'}
 BIN = 'app/local/bin/'
 PY = 'app/python/'
 REPO = 'https://github.com/erobug/LunaVita'
+NOTICE_FILES = ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/LGPL-2.1.txt',
+                'licenses/LGPL-3.0.txt')
 
 
 def git(*args, cwd=ROOT):
@@ -66,6 +69,51 @@ def runtime(add, crt):
     add(PY+version+'._pth', '.\nDLLs\nLib\n..\n../translator\n')
 
 
+def project_notices(add):
+    if (ROOT/'LICENSE').read_bytes() != (ROOT/'emulator/GPL-3.0.txt').read_bytes():
+        raise ValueError('The two copies of GPLv3 differ')
+    for name in NOTICE_FILES:
+        add(name, ROOT/name)
+    add('licenses/LunaTranslator.txt', ROOT/'emulator/LUNA-NOTICE.txt')
+    add('licenses/GPL-3.0.txt', ROOT/'emulator/GPL-3.0.txt')
+    add('licenses/QR-NOTICE.md', ROOT/'translator/NOTICE.md')
+
+
+def vita_notices(add, base):
+    """Read notices from the pinned source exports, never from the game library."""
+    from build_base import base_paths
+    trees = [('pr1-own', ROOT/'build/Vita3K', BASE)]
+    if base != 'pr1-own':
+        _, src, _, _, rev = base_paths(base == 'v6')
+        trees.append((base, src, rev))
+    for flavor, tree, rev in trees:
+        if tree.resolve() != tree or (tree/'.lunavita-base').read_text('ascii') != rev:
+            raise ValueError(f'Unexpected Vita3K export: {tree}')
+        external = tree/'external'
+        prefix = f'licenses/Vita3K/{flavor}/'
+        for p in sorted(external.rglob('*')):
+            if not re.fullmatch(r'(?:LICENSE(?:_LLVM|_1_0)?|LICENCE|COPYING|COPYRIGHT|NOTICE|AUTHORS)'
+                                r'(?:\.(?:txt|md|rst))?', p.name, re.I):
+                continue
+            if p.is_file():
+                if p.resolve() != p or p.stat().st_size > 1024**2:
+                    raise ValueError(f'Unexpected dependency notice: {p}')
+                add(prefix+p.relative_to(external).as_posix(), p)
+        # These dependencies keep their license in a source header.
+        for rel, lines, ending in [('cli11/CLI11.hpp', 32, 'SUCH DAMAGE.'),
+                                   ('GPUOpen/ffx_a.h', 40, 'THE SOFTWARE.'),
+                                   ('GPUOpen/ffx_fsr1.h', 29, 'THE SOFTWARE.'),
+                                   ('glad/include/KHR/khrplatform.h', 25, '*/'),
+                                   ('dlmalloc/dlmalloc.h', 15, '*/')]:
+            p = external/rel
+            if p.resolve() != p:
+                raise ValueError(f'Redirected header: {p}')
+            notice = '\n'.join(p.read_text('utf8').splitlines()[:lines])
+            if not notice.endswith(ending):
+                raise ValueError(f'Review updated license header: {p}')
+            add(prefix+rel+'.txt', notice+'\n')
+
+
 def emulator(add, base='pr1-own'):
     home = ROOT/'build'/base
     stock = STOCK if base=='pr1-own' else home/'msvc/bin/Release'
@@ -85,6 +133,7 @@ def emulator(add, base='pr1-own'):
         raise FileNotFoundError(SHARE)
     for p in copyrights:
         add('licenses/vcpkg/'+p.parent.name+'.txt', p)
+    vita_notices(add, base)
 
 
 def scripts(add, revision, base='pr1-own'):
@@ -98,8 +147,7 @@ def scripts(add, revision, base='pr1-own'):
         universal_base = f'https://github.com/{owner}/Vita3K/tree/{rev}'
     table='emulator/vita3k/cpu/src/lunavita_sites.inc'
     add('app/'+table,ROOT/table)
-    add('licenses/LunaTranslator.txt',ROOT/'emulator/LUNA-NOTICE.txt')
-    add('licenses/GPL-3.0.txt',ROOT/'emulator/GPL-3.0.txt')
+    project_notices(add)
     for rel in git('ls-files','*.cmd','*.py','translator/profiles/*.json').splitlines():
         p = ROOT/rel
         if p.name.startswith(('test_', 'pilot_', 'Run-Pilot','tools_import_')) or rel in (
@@ -130,20 +178,25 @@ def scripts(add, revision, base='pr1-own'):
     if base!='pr1-own':
         notes = (ROOT/'docs/UPSTREAM.md').read_text(encoding='utf8')
         add('UPSTREAM.md', re.sub(r'\]\((?!#)([^()\s]+)\)', link, notes))
-    add('licenses/QR-NOTICE.md', ROOT/'translator/NOTICE.md')
     add('licenses/SOURCES.txt', f"""LunaVita preview for Windows x64
+LunaVita: GPL-3.0-only unless otherwise stated. See LICENSE and THIRD_PARTY_NOTICES.md.
 Source and build instructions: {REPO}/tree/{revision}
 {REPO}/blob/{revision}/docs/BUILD.md
-Modified Vita3K, GPLv2 or later, see app/local/bin/COPYING.txt
+{REPO}/blob/{revision}/docs/UPSTREAM.md
+Upstream Vita3K sources: GPL-2.0-or-later, see app/local/bin/COPYING.txt.
+Vita3K-Universal.exe including the Luna registry: GPL-3.0-only, see LICENSE.
+LunaTranslator adaptations: licenses/LunaTranslator.txt and licenses/GPL-3.0.txt
 Universal Vita3K base: {universal_base}
 Legacy modes: https://github.com/erobug/Vita3K/tree/{BASE}
 Changes: {REPO}/tree/{revision}/emulator
 CPython {platform.python_version()} (including Tcl/Tk): app/python/LICENSE.txt
 Pillow {PIL.__version__}: licenses/Pillow.txt
-Build dependency notices from vcpkg: licenses/vcpkg/
-Qt 6.11.0 shared libraries: https://download.qt.io/archive/qt/6.11/6.11.0/
+Build dependency notices: licenses/Vita3K/ and licenses/vcpkg/
+Qt 6.11.0 shared libraries: licenses/LGPL-3.0.txt and LICENSE
+Qt source: https://download.qt.io/archive/qt/6.11/6.11.0/submodules/
 Qt licensing: https://www.qt.io/licensing/open-source-lgpl-obligations
-FFmpeg shared libraries: https://ffmpeg.org/legal.html
+FFmpeg 7.1.3 shared libraries: licenses/LGPL-2.1.txt
+FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/n7.1.3
 Microsoft Visual C++ x64 Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe
 Discord Game SDK: https://discord.com/developers/docs/game-sdk/sdk-starter-guide
 """)
@@ -184,6 +237,9 @@ def main():
         runtime(add,args.crt)
         emulator(add,args.universal_base)
     with ZipFile(temp) as z:
+        missing = [name for name in NOTICE_FILES if 'LunaVita/'+name not in z.namelist()]
+        if missing:
+            raise ValueError(f'Missing license materials: {missing}')
         if bad := z.testzip():
             raise ValueError(bad)
     temp.replace(target)

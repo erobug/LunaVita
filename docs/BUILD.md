@@ -98,6 +98,8 @@ python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview
 
 [打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。
 
+请保留 `build/Vita3K` 及所选 `build/official/src` 或 `build/v6/src` 导出树。打包器从固定版本的 `external/` 提取许可和版权声明。包根目录包含 [LICENSE](../LICENSE) 和 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)，`licenses/` 下包含 GPL、LGPL、移植说明、依赖声明和源码索引。Qt/FFmpeg 的版本说明对应本次验证的 Windows SDK，切换 SDK 时请重新核对实际部署的 DLL、许可和源码链接。系统组件 `icuuc.dll` 由 Windows 提供。请勿手动将系统目录的 DLL 复制进包。
+
 产物为 `build/release/*.zip` 与 `.zip.sha256`。源码开发环境的 `local/bin/portable` 仍供独立测试使用。**发布包不能带这个目录。** Windows 版 Vita3K 4558 在检测到它时会强制覆盖 `pref-path`。发布包将游戏库选择保存在 `app/local/library.json`，只在自己的 `app/local/bin/config.yml` 写路径和用户设置，不把原版安装程序或原版配置复制进来。
 
 将 ZIP 解压到新目录，从 `app` 执行 `.\python\python.exe -B -X utf8 portable_start.py --check`，再用 `LunaVita.cmd` 确认游戏库。使用独立测试库验证启动、用户选择和切换，核对 `local/bin/vita3k.log` 中的 `VitaFS path`。分发前确认包内无 `portable`、个人配置、存档、游戏许可、固件、字体、数据库或日志。核对相应版本的源码可获取性、第三方分发条款和许可文件后再公开发布。

@@ -32,5 +32,6 @@ QuinRose 原生内嵌换字体后按 Enter 保存，回到游戏存档并重启�
 中文字体来自 Windows，画面 OCR 需要日语 OCR 组件。
 更详细的说明见 GUIDE.md，其中的命令从 app 目录运行。
 源码和更新  https://github.com/erobug/LunaVita
-第三方软件说明见 licenses\SOURCES.txt。
+LunaVita 代码许可为 GNU GPL 第 3 版，详见 LICENSE。另有标注的文件沿用各自许可。
+第三方软件及对应源码见 THIRD_PARTY_NOTICES.md 和 licenses\SOURCES.txt。
 反馈游戏兼容性  https://github.com/erobug/LunaVita/issues/new?template=compatibility.md

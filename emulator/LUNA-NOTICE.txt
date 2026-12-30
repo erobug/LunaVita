@@ -12,10 +12,11 @@ Character mappings: resource/ps2/common.txt, Storm_Lover_V.txt, Storm_Lover_2nd_
 BAD_Apple_Wars.txt, Prince_of_Stride.txt, Fortissimo.txt and
 resource/mages/charset_Hanasaku_Manimani.txt.
 
-Modified for LunaVita preview.6. The generated catalogue expands shared game IDs
+Adapted for LunaVita preview.6 and updated in preview.7. The generated catalogue expands shared game IDs
 and records explicit versions. LunaVita uses checked, size-limited guest reads,
 one selected site per run, a bounded page snapshot, Python-side decoding and
 Unicode filters. The timing and repetition policies differ from LunaHook.
 The charset module removes line breaks from the original lookup tables.
 The package includes no LunaHook injection library. For corresponding source
-and build instructions see SOURCES.txt.
+and build instructions see THIRD_PARTY_NOTICES.md at the root of LunaVita
+and licenses/SOURCES.txt in Windows distributions.

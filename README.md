@@ -2,6 +2,8 @@
 
 # LunaVita
 
+[![代码许可 GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-276749)](LICENSE) · [第三方声明与对应源码](THIRD_PARTY_NOTICES.md)
+
 **让中文字幕直接出现在 Vita3K 模拟游戏原本的对白框里。**
 
 **仅适用于 Windows x64 版 Vita3K 模拟器，不支持 PS Vita 实机。**
@@ -141,6 +143,12 @@ LunaVita 的「自动定位」会在模拟器绘制当前帧时尝试**定位哪
 
 - **引擎特化内嵌**：仅作者本人特别想玩的游戏会考虑单独适配。其他作品欢迎自行开发并[提交 PR](https://github.com/erobug/LunaVita/compare)——你可以直接把[开发建议里的任务说明](docs/DEVELOPMENT.md#开发建议)交给 Agent 起步。
 - **通用取词与隐字**：遇到抓不到当前对白、通用隐字漏字或误删界面，欢迎[提交 Issue](https://github.com/erobug/LunaVita/issues/new)，也鼓励自行排查修复后提交 PR。
+
+## 许可证与版权
+
+LunaVita 的原创代码和文档采用 [GNU GPL 第 3 版（GPL-3.0-only）](LICENSE)，另有标注的文件按各自声明授权。再分发修改版时请保留版权和许可声明，并按 GPL 要求提供对应源码。
+
+游戏画面、角色、文本、固件、外部字体和译文库等第三方内容由各自权利人授权。请参阅[第三方声明与对应源码](THIRD_PARTY_NOTICES.md)，其中也有 [preview.7 两个发行包的许可补充说明](THIRD_PARTY_NOTICES.md#preview7-发行包)。
 
 ---
 
