@@ -38,7 +38,7 @@ python -B -X utf8 pilot_live.py rapid
 
 ## 搭建测试版
 
-需要 Windows 10 1903 或更新版本的交互式桌面、64 位 Python 和 Pillow。按[编译与验证](../README.md#编译与验证)准备同级目录 Vita3K、LunaVita 和本机便携环境。另行准备同级的完整 VitaPilot 项目，包括 `../VitaPilot/bridge/build.py`、`bridge/pad.h`、`vitapilot/` 和 `profiles/`。这里的 [pilot/profiles](../pilot/profiles) 仅包含部分游戏路线，无法代替按键桥和窗口采集代码。没有 VitaPilot 时可直接使用日常版 Universal。进入 LunaVita 根目录，在 x64 开发者命令行运行以下命令。
+需要 Windows 10 1903 或更新版本的交互式桌面、64 位 Python 和 Pillow。按[编译与验证](DEVELOPMENT.md#编译与验证)准备同级目录 Vita3K、LunaVita 和本机便携环境。另行准备同级的完整 VitaPilot 项目，包括 `../VitaPilot/bridge/build.py`、`bridge/pad.h`、`vitapilot/` 和 `profiles/`。这里的 [pilot/profiles](../pilot/profiles) 仅包含部分游戏路线，无法代替按键桥和窗口采集代码。没有 VitaPilot 时可直接使用日常版 Universal。进入 LunaVita 根目录，在 x64 开发者命令行运行以下命令。
 
 ~~~powershell
 python -B build_capture.py --universal --pilot
