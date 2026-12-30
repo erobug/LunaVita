@@ -1,7 +1,5 @@
-"""Local offline QR test launchers. No writes to the regular Vita3K installation."""
+"""QR launchers. Release builds use the selected library, including its saves."""
 import argparse
-from contextlib import contextmanager
-import msvcrt
 import os
 from pathlib import Path
 import shutil
@@ -9,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import font_menu
+import vita_library
 
 PROJECT = Path(__file__).resolve().parent
 ROOT = PROJECT / 'local'
@@ -20,7 +19,8 @@ from runtime.plan import check
 
 EXE = ROOT / 'bin/Vita3K-Luna.exe'
 PORTABLE = EXE.parent / 'portable'
-UX = PORTABLE / 'fs/ux0'
+LIBRARY = vita_library.selected() if vita_library.PACKAGED else None
+UX = (LIBRARY.root if LIBRARY else PORTABLE/'fs')/'ux0'
 ALICE = 'PCSG00614'
 GAMES = {
     'PCSG00481': ('CrimsonEmpire', 'a4d2d5b62b49042e401feaf3'),
@@ -32,6 +32,11 @@ ORIGINALS = (*qr.FILES, 'CSV.QPI', 'CSV.QPK')
 
 
 def check_storage():
+    if vita_library.PACKAGED:
+        check(LIBRARY is not None and LIBRARY == vita_library.selected(),
+              '请用 LunaVita.cmd 选择并确认游戏库。')
+        LIBRARY.check(ROOT)
+        return
     config = (PORTABLE / 'config.yml').read_text(encoding='utf-8-sig')
     prefs = [line.split(':', 1)[1].strip().strip('"\'') for line in config.splitlines()
              if line.startswith('pref-path:')]
@@ -44,7 +49,9 @@ def check_portable(title, exe=EXE):
     check_storage()
     for path in (UX, UX/'user', UX/'app', UX/'license', UX/'app'/title, UX/'license'/title):
         check(path.resolve() == path, f'Redirected portable path: {path}')
-    check(not (UX/'patch'/title).exists(), 'A portable patch could override the test resources')
+    check(not (UX/'patch'/title).exists(), '发现独立更新目录，暂不支持此版本。请保留原文件。')
+    if LIBRARY:
+        check_app(UX/'app'/title, title)
 
 
 def check_app(app, title):
@@ -59,6 +66,7 @@ def check_originals(data, hashes):
 
 
 def provision(title, check_only, inferred=None):
+    check(not vita_library.PACKAGED, '共享库不执行游戏或许可复制。')
     if inferred is None:
         game, key = GAMES[title]
         session = ROOT/'sessions'/title/key
@@ -130,12 +138,12 @@ def start_session(args, session, items, active):
 
 
 def auto_game(args, items, active):
-    """Start unprofiled QR games using the stock installation only as a read-only source."""
+    """Infer an unprofiled QR title in the selected library or the developer sandbox."""
     title = args.title
     check(title not in load_builtin_profiles(), 'Use a built-in launcher for this game')
     regular = Path(os.environ['APPDATA'])/'Vita3K/Vita3K/ux0'
     app = UX/'app'/title
-    source = app if app.exists() else regular/'app'/title
+    source = app if LIBRARY or app.exists() else regular/'app'/title
     check_app(source, title)
     check(app.exists() or not (regular/'patch'/title).exists(), 'Separate update detected. Check the applicable DATA version first.')
     db = args.pretrans or Path((ROOT/(title+'.source.txt')).read_text(encoding='utf-8-sig').strip())
@@ -143,11 +151,13 @@ def auto_game(args, items, active):
     if args.check:
         from probe_qr import probe
         print(title, probe(source))
-        check(any(p.is_file() for folder in (UX/'license'/title, regular/'license'/title)
+        folders = [UX/'license'/title] if LIBRARY else [UX/'license'/title, regular/'license'/title]
+        check(any(p.is_file() for folder in folders
                   if folder.is_dir() for p in folder.iterdir()), 'Missing local license')
         return 0
     session = prepare_font_session(args, source, db, active)
-    provision(title, False, inferred=session)
+    if not LIBRARY:
+        provision(title, False, inferred=session)
     return start_session(args, session, items, active)
 
 
@@ -162,7 +172,7 @@ def run(args):
     check(title in GAMES or title == ALICE, 'Unknown title. Use --auto for a new QR game.')
     app = UX/'app'/title
     # New installations have no developer snapshot. Build from the player's own inputs.
-    legacy = title in GAMES and (ROOT/'sessions'/title/GAMES[title][1]/'session.json').is_file()
+    legacy = not LIBRARY and title in GAMES and (ROOT/'sessions'/title/GAMES[title][1]/'session.json').is_file()
     if not legacy or args.pretrans:
         check_app(app, title)
         setting = ROOT/('alice-db.txt' if title == ALICE else title+'.db.txt')
@@ -170,7 +180,7 @@ def run(args):
         db = args.pretrans or Path(override or setting.read_text(encoding='utf-8-sig').strip())
         check(db.is_file(), f'{title}: missing translation database')
         if args.check:
-            print(title, 'portable app and database OK')
+            print(title, 'game and database OK')
             return 0
         session = prepare_font_session(args, app, db, active)
         return start_session(args, session, items, active)
@@ -202,15 +212,8 @@ def main():
         return run(args)
 
 
-@contextmanager
 def portable_lock():
-    with (ROOT/'qr-launch.lock').open('a+b') as lock:
-        lock.seek(0)
-        try:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            raise RuntimeError('Close the other QR test window first.') from None
-        yield
+    return vita_library.launch_lock(ROOT)
 
 
 if __name__ == '__main__':

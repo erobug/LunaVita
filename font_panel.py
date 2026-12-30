@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 import font_menu as fonts
 import subtitle_controls
 import text_style
+import vita_library
 from style_controls import Controls
 
 GAMES = {
@@ -42,7 +43,10 @@ def qr_database_setting(title, kind):
     return fonts.LOCAL/(title+suffix)
 
 
-def games(mode):
+def games(mode, library=None):
+    if library is not None:
+        allowed = GAMES if mode=='menu' else games('subtitles') if mode=='subtitles' else library
+        return {k:v for k,v in library.items() if k in allowed}
     if mode=='menu':
         return GAMES
     if mode=='subtitles':
@@ -147,8 +151,17 @@ class FontPanel:
             widget.grid(row=n, column=0, sticky='ew', pady=(px(top), 0))
             return widget
 
-        self.target=row(ttk.Combobox(body,state='readonly',font=(FONT,10),values=list(MODES.values())),0)
-        self.target.current(list(MODES).index(target))
+        self.library = None
+        if vita_library.PACKAGED and not editor:
+            from launch_qr import LIBRARY, check_storage
+            check_storage()
+            self.library = vita_library.installed(LIBRARY.root)
+            if not self.library:
+                raise ValueError('请先在原版 Vita3K 安装游戏。')
+            window.title(f'LunaVita  ·  用户 {LIBRARY.user}  ·  {LIBRARY.root}')
+        self.modes=[k for k in MODES if self.library is None or games(k,self.library)]
+        self.target=row(ttk.Combobox(body,state='readonly',font=(FONT,10),values=[MODES[k] for k in self.modes]),0)
+        self.target.current(self.modes.index(target) if target in self.modes else 0)
         self.target.bind('<<ComboboxSelected>>',lambda e:self.list_games(self.title))
         self.game = row(ttk.Combobox(body, state='readonly', width=26, font=(FONT, 10)), 1, 6)
         if editor:
@@ -182,10 +195,10 @@ class FontPanel:
         window.after(1200, self.sync)
 
     def list_games(self,title):
-        self.kind=list(MODES)[self.target.current()]
-        choices={title:GAMES.get(title,'Memories Off' if title=='PCSG01183' else 'Vita')} if self.editor else games(self.kind)
+        self.kind=self.modes[self.target.current()]
+        choices={title:GAMES.get(title,'Memories Off' if title=='PCSG01183' else 'Vita')} if self.editor else games(self.kind,self.library)
         self.games=list(choices)
-        self.game['values']=[f'{name}    ·    {key}' for key,name in choices.items()]
+        self.game['values']=[f'{key}    ·    {name}' if self.library else f'{name}    ·    {key}' for key,name in choices.items()]
         self.game.current(self.games.index(title) if title in choices else 0)
         self.load()
 
@@ -377,8 +390,6 @@ class FontPanel:
         if rc:
             lines = self.log.read_text(encoding='utf8', errors='replace').strip().splitlines()
             reason = lines[-1] if lines else f'退出码 {rc}'
-            if 'Close the other QR' in reason:
-                reason = '请先关闭正在运行的 QR 游戏。'
             messagebox.showerror('游戏启动或运行异常', f'{reason}\n\n日志文件\n{self.log}', parent=self.win)
         else:
             self.log.unlink(missing_ok=True)
@@ -395,10 +406,15 @@ if __name__ == '__main__':
         messagebox.showerror('缺少菜单字体',str(exc),parent=window)
         window.destroy()
         sys.exit(1)
-    if len(sys.argv)==4 and sys.argv[1]=='--editor' and sys.argv[3] in MODES:
-        panel=FontPanel(window,sys.argv[2],sys.argv[3],True)
-    elif len(sys.argv)==3 and sys.argv[1]=='--portable':
-        panel=FontPanel(window,sys.argv[2],target='auto-layout')
-    else:
-        panel=FontPanel(window)
+    try:
+        if len(sys.argv)==4 and sys.argv[1]=='--editor' and sys.argv[3] in MODES:
+            panel=FontPanel(window,sys.argv[2],sys.argv[3],True)
+        elif len(sys.argv)==3 and sys.argv[1]=='--library':
+            panel=FontPanel(window,sys.argv[2],target='auto-layout')
+        else:
+            panel=FontPanel(window)
+    except (OSError, ValueError, RuntimeError) as exc:
+        messagebox.showerror('无法打开启动器',str(exc),parent=window)
+        window.destroy()
+        sys.exit(1)
     window.mainloop()

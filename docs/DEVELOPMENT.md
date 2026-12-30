@@ -159,10 +159,12 @@ Pop-Location
 
 ## 项目结构
 
+- [游戏库选择](../vita_library.py)和[预览包入口](../release/portable_start.py)负责识别 Windows 默认目录、原版自定义路径及便携库。LunaTranslator fork 的 [Vita3K 入口](https://github.com/erobug/LunaTranslator/blob/0266c8402cce6ea6d7e51d0398fb1cd1ddf9177b/src/NativeImpl/LunaHook/LunaHook/emulators/vita3k.cpp)从运行中的模拟器识别游戏，未提供安装库选择器。这里按 Vita3K 4558 的 [路径初始化](https://github.com/erobug/Vita3K/blob/070ebb2fcf1a4625f557e35760b0e17b8b1a1f7f/vita3k/app/src/app_init.cpp#L288-L330)和[便携路径覆盖逻辑](https://github.com/erobug/Vita3K/blob/070ebb2fcf1a4625f557e35760b0e17b8b1a1f7f/vita3k/config/src/config.cpp#L512-L514)实现。发布包复用所选库，源码版和 VitaPilot 保留独立测试环境。
+
 - [translator](../translator/docs/RUNTIME.md) 包含预翻译处理、游戏配置、会话编译和 Luna 接口，基于 QuinRose_PSV_Pretrans_Patcher `148d3e76`，保留[原项目声明](../translator/NOTICE.md)。
 - [emulator](../emulator/vita3k/io/src/qr_session.h) 保存基于 Vita3K `070ebb2fc` 的文件、补丁和离线回放器，遵循[原项目许可](../emulator/COPYING.txt)。[早期可行性评估](feasibility.md)记录最初假设。
 - [launch_qr.py](../launch_qr.py) 在模拟器子进程中设置 `VITA3K_QR_SESSION` 和 `LUNAVITA_MENU` 等会话参数。可用 `LUNAVITA_ALICE_DB` 覆盖 Alice 原生入口的数据库路径。
-- **仅保留在本机** 的 `local/` 包含程序、固件、许可、游戏副本、存档、会话、译文、测试记录和备份。`build/` 存放生成的源码树及构建产物。两者均由 Git 忽略。截图、取词记录和日志可能包含原文、译文或玩家姓名，分享问题报告前请移除这些信息。
+- **仅保留在本机** 的源码测试目录 `local/` 包含程序、固件、许可、游戏副本、存档、会话、译文、测试记录和备份。`build/` 存放生成的源码树及构建产物。两者均由 Git 忽略。截图、取词记录和日志可能包含原文、译文或玩家姓名，分享问题报告前请移除这些信息。
 
 ---
 

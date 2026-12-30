@@ -9,6 +9,7 @@ import tempfile
 import sys
 
 from launch_qr import ROOT, UX, check, check_app, check_portable, portable_lock, qr
+import vita_library
 
 TITLE = 'PCSG01183'
 EXE = ROOT/'bin/Vita3K-MPK.exe'
@@ -26,6 +27,7 @@ def provision(exe=EXE):
         for name, expected in (('script.mpk', mages.SCRIPT), ('system.mpk', mages.SYSTEM)):
             check(qr.digest(GAME/name) == expected, f'Unsupported portable revision: {name}')
         return
+    check(not vita_library.PACKAGED, '所选游戏库缺少本作或许可，请先在原版 Vita3K 中确认。')
     regular = Path(os.environ['APPDATA'])/'Vita3K/Vita3K/ux0'
     check(not (regular/'patch'/TITLE).exists(), 'Separate update detected')
     source = regular/'app'/TITLE

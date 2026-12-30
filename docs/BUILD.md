@@ -91,9 +91,11 @@ python -B build_capture.py --universal
 ~~~powershell
 $crt = Get-ChildItem "$env:VSINSTALLDIR\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
     Sort-Object FullName -Descending | Select-Object -First 1
-python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.1
+python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.2
 ~~~
 
 [打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。
 
-产物为 `build/release/*.zip` 与 `.zip.sha256`。将 ZIP 解压到全新目录，依次验证 01 能打开初始设置并生成指向本包的 `pref-path`、02 在没有游戏时能提示安装、装好后能打开面板。从 `app` 执行 `.\python\python.exe -B -X utf8 portable_start.py --check` 可检验隔离环境与主要依赖。分发前再次确认 `portable` 内只有占位说明，没有存档、游戏许可、固件、字体、数据库或日志。核对相应版本的源码可获取性、第三方分发条款和许可文件后再公开发布。
+产物为 `build/release/*.zip` 与 `.zip.sha256`。源码开发环境的 `local/bin/portable` 仍供独立测试使用。**发布包不能带这个目录。** Windows 版 Vita3K 4558 在检测到它时会强制覆盖 `pref-path`。发布包将游戏库选择保存在 `app/local/library.json`，只在自己的 `app/local/bin/config.yml` 写路径和用户设置，不把原版安装程序或原版配置复制进来。
+
+将 ZIP 解压到新目录，从 `app` 执行 `.\python\python.exe -B -X utf8 portable_start.py --check`，再用 `LunaVita.cmd` 确认游戏库。使用独立测试库验证启动、用户选择和切换，核对 `local/bin/vita3k.log` 中的 `VitaFS path`。分发前确认包内无 `portable`、个人配置、存档、游戏许可、固件、字体、数据库或日志。核对相应版本的源码可获取性、第三方分发条款和许可文件后再公开发布。

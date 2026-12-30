@@ -67,14 +67,13 @@ def runtime(add, crt):
 
 
 def emulator(add):
-    for name in ('Vita3K.exe','COPYING.txt', *(d+'.dll' for d in DLLS)):
+    for name in ('COPYING.txt', *(d+'.dll' for d in DLLS)):
         add(BIN+name, STOCK/name)
     for directory, extensions in RESOURCES.items():
         for rel, p in files(STOCK/directory, extensions):
             add(BIN+directory+'/'+rel, p)
     for exe in EXES:
         add(BIN+exe+'.exe', ROOT/'local/bin'/(exe+'.exe'))
-    add(BIN+'portable/README.txt', 'Keep this folder for isolated settings, games and saves.\n')
     add(BIN+'qt.conf', '[Paths]\nPlugins = plugins\n')
     copyrights = sorted(SHARE.glob('*/copyright'))
     if not copyrights:
@@ -87,7 +86,7 @@ def scripts(add, revision):
     for rel in git('ls-files','*.cmd','*.py','translator/profiles/*.json').splitlines():
         p = ROOT/rel
         if p.name.startswith(('test_', 'pilot_', 'Run-Pilot')) or rel in (
-                'build_capture.py','prepare_emulator.py','Build-Replay.cmd'):
+                'build_capture.py','prepare_emulator.py','Build-Replay.cmd','Run-LunaVita.cmd'):
             continue
         if rel.startswith('release/'):
             continue
@@ -97,7 +96,7 @@ def scripts(add, revision):
             add('app/'+rel, cmd)
         elif p.parent == ROOT or rel.startswith('translator/'):
             add('app/'+rel, p)
-    for name in ('01-Setup-Vita3K.cmd','02-LunaVita.cmd','README.txt','portable_start.py'):
+    for name in ('Change-Library.cmd','LunaVita.cmd','README.txt','portable_start.py'):
         p = ROOT/'release'/name
         add(('app/' if name.endswith('.py') else '')+name, p.read_text(encoding='utf8'))
     guide = (ROOT/'docs/GUIDE.md').read_text(encoding='utf8')
@@ -126,7 +125,7 @@ Discord Game SDK: https://discord.com/developers/docs/game-sdk/sdk-starter-guide
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--crt', type=Path, required=True, help='x64 Microsoft.VC*.CRT directory')
-    parser.add_argument('--version', default='0.1.0-preview.1')
+    parser.add_argument('--version', default='0.1.0-preview.2')
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Requires x64 Windows Python')

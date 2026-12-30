@@ -36,8 +36,9 @@ def flowers_text(text):
     return re.sub(r'[｡-ﾟ]+', kana, text)
 
 
-def version(sfo):
-    """Read APP_VER from the installed game's SFO, never a user-provided address."""
+def sfo_string(sfo, field):
+    """Read one UTF-8 PARAM.SFO entry, bounded by its key and data tables."""
+    field = field + b'\0'
     if len(sfo) < 20 or not sfo.startswith(b'\0PSF'):
         return None
     keys, data, count = struct.unpack_from('<3I', sfo, 8)
@@ -45,10 +46,14 @@ def version(sfo):
         return None
     for i in range(count):
         key, kind, size, capacity, offset = struct.unpack_from('<HHIII', sfo, 20 + 16 * i)
-        if keys + key + 8 <= data and sfo[keys + key:keys + key + 8] == b'APP_VER\0':
+        if keys + key + len(field) <= data and sfo.startswith(field, keys + key):
             if kind == 0x204 and 0 < size <= capacity and data + offset + size <= len(sfo):
                 return sfo[data + offset:data + offset + size].rstrip(b'\0')
     return None
+
+
+def version(sfo):
+    return sfo_string(sfo, b'APP_VER')
 
 
 def check_version(title, sfo):

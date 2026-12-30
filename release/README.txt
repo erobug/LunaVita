@@ -1,25 +1,22 @@
-LunaVita  |  Windows x64  |  预览版
+LunaVita  |  Windows x64  |  0.1.0-preview.2
 
-请先完整解压，建议放在 D:\Games\LunaVita 这样的可写目录。
-保留两个入口和 app 文件夹的相对位置。无需安装 Python、Qt 或编译工具。
+已经能用原版 Vita3K 玩游戏？退出原版后，双击 LunaVita.cmd 即可。
+首次使用请完整解压到新的可写目录，保留 app 文件夹，不要覆盖旧版。
 
-01-Setup-Vita3K.cmd   首次设置和安装游戏
-  在此便携版中安装自己取得的 Vita 固件和字体包。保留默认的存储位置。
-  安装自己的日版游戏和相应许可，确认能进入对白，然后完全退出模拟器。
-  不要用上游自动更新覆盖本包。
+1. 用原版 Vita3K 安装固件、字体包、游戏和许可，建立用户并确认能进游戏。
+2. 退出原版。打开 LunaVita.cmd，核对游戏库位置和存档用户。
+   默认数据目录是 %APPDATA%\Vita3K\Vita3K。自定义位置请点「选择目录…」，
+   选择原版程序目录、含 ux0 的目录或 ux0 本身。旧便携版可选 portable\fs。
+3. 重要：共用原版存档，Hook 试跑也可能自动保存。
+   点「打开存档目录」，把 savedata 复制到另一处备份后再继续。
+   切勿同时运行原版和翻译版。切换游戏库或存档用户用 Change-Library.cmd。
+4. 点「使用此游戏库」，选择游戏并用「Hook 试跑」核对原文。退出试跑，
+   点「保存并启动游戏」。有 SQLite 译文库就点「浏览」选自己的文件。
+   没有译文库时，需另外配置并启动 LunaTranslator 的本机翻译服务。
 
-02-LunaVita.cmd       日常游玩
-  选择游戏 ID。先选「外挂 · 自动定位」→「Hook 试跑」核对原文。
-  退出试跑，点「保存并启动游戏」。离线时浏览自己的 SQLite 译文库。
-  没有译文库时，需另外配置并启动 LunaTranslator 的本机翻译服务。
-  取词正确但日文还在？切换到「外挂 · Hook 纯色遮罩」。
-  在游戏设置里调低对话框透明度，让底色更实。按 F8 选「随字幕」，
-  在没有文字处取色，再调整范围。没有可用 Hook 时可试手动 / OCR。
-  OCR 需要安装 Windows 日语 OCR 组件。QuinRose 内嵌需对应的预翻译库。
-
-本包不含游戏、固件、许可、字库、译文库或 LunaTranslator。
-请安装 Windows 简体中文字体。找不到游戏时先核对 01 中的安装位置。
-配置和存档在 app\local\bin\portable。升级前请关闭程序并备份 app\local。
-详细说明见 GUIDE.md，命令示例在 app 目录运行。
+游戏、固件和存档保留在所选库。LunaVita 自带翻译所需的模拟器程序和 Python，
+单独保存配置和日志。翻译功能不覆盖游戏包。卸载新包前请保留自己的设置和译文。
+中文字体来自 Windows，画面 OCR 需要日语 OCR 组件。
+更详细的说明见 GUIDE.md，其中的命令从 app 目录运行。
 源码和更新  https://github.com/erobug/LunaVita
 第三方软件说明见 licenses\SOURCES.txt。

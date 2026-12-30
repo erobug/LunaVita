@@ -79,10 +79,10 @@ def select_title(title):
         titles = sorted(p.name for p in (UX/'app').iterdir()
                         if TITLE.fullmatch(p.name) and (p/'eboot.bin').is_file())
         if not titles:
-            raise ValueError('No games in portable environment')
+            raise ValueError('当前游戏库没有已安装的游戏。')
         for i, name in enumerate(titles, 1):
             print(i, name)
-        index = int(input('请选择便携环境里的游戏编号，回车开始离线取词测试\n'))
+        index = int(input('请选择游戏编号，回车开始离线取词测试\n'))
         if index not in range(1, len(titles)+1):
             raise ValueError('Invalid selection')
         title = titles[index-1]

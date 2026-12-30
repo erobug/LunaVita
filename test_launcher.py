@@ -133,8 +133,9 @@ class LauncherTest(unittest.TestCase):
 
     def test_lock_refuses_second_instance(self):
         with (self.root/'qr-launch.lock').open('a+b') as held:
-            app.msvcrt.locking(held.fileno(), app.msvcrt.LK_NBLCK, 1)
-            with patch.object(app.sys, 'argv', ['test', self.title]), self.assertRaisesRegex(RuntimeError, 'Close'):
+            import msvcrt
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+            with patch.object(app.sys, 'argv', ['test', self.title]), self.assertRaisesRegex(RuntimeError, '正在运行'):
                 app.main()
 
 
