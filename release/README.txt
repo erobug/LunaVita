@@ -1,5 +1,7 @@
 LunaVita  |  Windows x64  |  0.1.0-preview.7
 
+【适用平台】仅适用于 Windows x64 版 Vita3K 模拟器，不支持 PS Vita 实机。
+
 【游戏内菜单】在游戏窗口按 F8 呼出 LunaVita 菜单。
 外挂字幕可拖动位置、滚轮调字号，再按 F8 保存并返回。遮罩模式可取色和框选。
 QuinRose 原生内嵌换字体后按 Enter 保存，回到游戏存档并重启后生效。
