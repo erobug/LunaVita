@@ -40,6 +40,7 @@ if subtitles:
              'sdl-frontend/src/session.cpp', 'io/src/io.cpp']
 if universal:
     paths.remove('io/src/io.cpp')  # Do not link the virtual translation sessions.
+    paths.append('renderer/src/batch.cpp')  # Optional OCR of the game framebuffer.
 for path in paths:
     src = DEST/'vita3k'/path
     old = source/'vita3k'/path.replace('lunavita_ocr.cpp', 'batch.cpp')

@@ -3,9 +3,19 @@
 #include "vita3k/overlay/include/overlay/lunavita_caption_options.h"
 #include <cassert>
 #include <sstream>
+#include <vector>
+#include "vita3k/renderer/src/lunavita_draws.h"
 
 int main(int argc,char **argv) {
     using namespace lunavita;
+    struct Item { int key; };
+    std::vector<Item> stream;
+    for (int i=0;i<36;++i) stream.push_back({i%18});
+    assert(unique_draw_count(stream)==18);
+    stream.back().key=92;
+    assert(unique_draw_count(stream)==36);
+    stream.pop_back();
+    assert(unique_draw_count(stream)==35);
     assert(CaptionOptions::slider_wait(0)==0);
     assert(CaptionOptions::slider_wait(276)==50);
     assert(CaptionOptions::slider_wait(372)==110);

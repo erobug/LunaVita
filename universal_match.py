@@ -2,12 +2,14 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 import math
+import re
+import struct
 import subprocess
 import sys
 import time
 import unicodedata
 
-from PIL import Image
+from PIL import Image, ImageOps, ImageStat
 from universal import EXE, JapaneseOCR, capture, database, read_frame
 
 
@@ -146,15 +148,38 @@ def normalize(text):
     return ''.join(unicodedata.normalize('NFKC',text).split()).replace('...', '…')
 
 
+def screen_key(text):
+    # Japanese OCR commonly splits a single ellipsis into two or three dots.
+    return re.sub(r'[.…・]{2,}|・$', '…', normalize(text))
+
+
 def pattern(items):
     ids={}
     return tuple(ids.setdefault(k,len(ids)) for k in items)
+
+
+@dataclass
+class ScreenRegion:
+    rect: tuple
+    image: Image.Image
+    slots: tuple = ()
+
+
+def decode_candidates(data):
+    if len(data)>=24 and struct.unpack_from('<I',data,4)[0]==0xffffffff:
+        seq,_,x,y,w,h=struct.unpack_from('<6I',data)
+        if not (32<=w<=960-x and 24<=h<=544-y and len(data)==24+w*h):
+            raise ValueError('Invalid screen region')
+        return seq,[ScreenRegion((x,y,w,h),Image.frombytes('L',(w,h),data[24:]))]
+    seq,draws=read_frame(data)
+    return seq,blocks(draws)
 
 
 class Index:
     def __init__(self,mapping):
         self.exact={}
         self.by_pattern=defaultdict(list)
+        self.screen={}
         for source,translation in mapping.items():
             if not isinstance(source,str):
                 continue
@@ -165,6 +190,9 @@ class Index:
             if self.exact.setdefault(src,zh)!=zh:
                 self.exact[src]=None
         for src,zh in self.exact.items():
+            key=screen_key(src)
+            if self.screen.setdefault(key,zh)!=zh:
+                self.screen[key]=None
             if zh and 8<=len(src)<=100:
                 self.by_pattern[pattern(src)].append(src)
 
@@ -247,6 +275,8 @@ class Recognizer:
         return hit or (raw,'')
 
     def recognize(self,block):
+        if isinstance(block,ScreenRegion):
+            return self.screen_text(block.image)
         gs=block.glyphs
         if len(gs)>110:
             return '',''
@@ -263,6 +293,26 @@ class Recognizer:
         text=' '.join(zh for _,zh in parts)
         complete=all(zh for _,zh in parts) and len(text)<=96
         return ' '.join(src for src,_ in parts),text if complete else ''
+
+    def screen_text(self,image):
+        # No individual glyph IDs here, so do not guess by repetition pattern.
+        low,high=image.getextrema()
+        if high-low<32:
+            return '',''
+        if ImageStat.Stat(image).median[0]<(high+low)/2:
+            image=ImageOps.invert(image)
+        image=ImageOps.autocontrast(image)
+        best=''
+        for factor in (2,1):
+            work=image.resize((factor*image.width,factor*image.height))
+            raw=self.ocr.recognize(ImageOps.expand(work,12,255))
+            if len(raw)>len(best):
+                best=raw
+            src=screen_key(raw)
+            zh=self.index.screen.get(src)
+            if zh and len(src)>=2 and any(c.isalpha() for c in src):
+                return raw,zh
+        return best,''
 
 
 def respond(folder,seq,serial,block,zh):
@@ -297,11 +347,11 @@ def watch(folder,reader,inspect,running,selected=0):
         try:
             stamp=path.stat().st_mtime_ns
             if stamp!=last:
-                seq,draws=read_frame(path.read_bytes())
+                seq,candidates=decode_candidates(path.read_bytes())
                 last=stamp
-                candidates=blocks(draws)
                 reply=None
-                choice=selected
+                if choice is None:
+                    choice=selected
             if choice is not None and candidates:
                 selected=choice
                 if selected>=len(candidates):
@@ -339,13 +389,22 @@ def watch(folder,reader,inspect,running,selected=0):
 def run(title,folder,env,args):
     mapping=capture.translations(args.db or database(title))
     inspect=args.inspect or not mapping
-    if inspect:
+    if args.screen:
+        print('画面识别模式，F8 调整遮罩范围。' + ('观察模式，仅高亮。' if inspect else '命中时请开启随字幕遮罩。'))
+    elif inspect:
         print('观察模式，只高亮，不隐藏原文。切回控制台按 1–9 选择区域。')
     print(f'Universal  {title}  译文 {len(mapping)} 条  F8 微调字幕',flush=True)
     ocr=JapaneseOCR()
     reader=Recognizer(Index(mapping),ocr)
     child=subprocess.Popen([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)
     try:
+        # Start the language engine during boot, before the first line of dialogue.
+        try:
+            ocr.recognize(Image.new('L',(96,48),255))
+        except (OSError,RuntimeError) as error:
+            print(f'日语 OCR 不可用，仅高亮候选区域。{error}',file=sys.stderr)
+            reader=None
+            inspect=True
         watch(folder,reader,inspect,lambda: child.poll() is None,args.region-1)
     except (OSError,RuntimeError,ValueError) as error:
         print(f'识别停止，保留原文。{error}',file=sys.stderr)

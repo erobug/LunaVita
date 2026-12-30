@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstring>
 #include <bit>
+#include "lunavita_draws.h"
 
 // Independent of game scripts, archive decoders and tagged glyphs.
 namespace lunavita {
@@ -98,6 +99,10 @@ struct Universal {
     std::vector<uint64_t> previous;
     using Clock=std::chrono::steady_clock;
     Clock::time_point deadline{},poll{},change{};
+    bool screen=std::getenv("LUNAVITA_SCREEN")!=nullptr;
+    Clock::time_point next_sample{},last_sample{};
+    Cover area;
+    std::vector<uint8_t> pixels;
     Response active;
     unsigned sequence=0, order=0, last_serial=0;
     bool changed=false,sent=false,failed=false,overflow=false;
@@ -112,8 +117,13 @@ struct Universal {
     void publish() {
         std::ofstream out(folder/"frame.part",std::ios::binary|std::ios::trunc);
         auto write=[&](const void *p,size_t size){out.write(static_cast<const char *>(p),size);};
-        uint32_t header[]={sequence,uint32_t(draws.size())};
+        uint32_t header[]={sequence,screen ? 0xffffffffu : uint32_t(draws.size())};
         write(header,sizeof(header));
+        if (screen) {
+            uint32_t rect[]={unsigned(area.x),unsigned(area.y),unsigned(area.w),unsigned(area.h)};
+            write(rect,sizeof(rect));
+            write(pixels.data(),pixels.size());
+        }
         for (const auto &c:draws) {
             uint32_t desc[]={c.w,c.h,c.format,c.indices,c.order,c.vp,c.fp,c.block};
             write(desc,sizeof(desc));
@@ -134,7 +144,10 @@ struct Universal {
         if (!(in>>r.id>>r.serial>>r.mode>>r.x>>r.y>>r.w>>r.h>>count) ||
             r.id!=sequence || r.mode<1 || r.mode>2 || r.x<0 || r.y<0 ||
             r.w<=0 || r.h<=0 || r.w>960 || r.h>544 || r.x>960-r.w || r.y>544-r.h ||
-            count<2 || count>previous.size()) return {};
+            count>previous.size()) return {};
+        if (screen) {
+            if (count || r.x!=area.x || r.y!=area.y || r.w!=area.w || r.h!=area.h) return {};
+        } else if (count<2) return {};
         for (unsigned i=0,k;i<count;i++) {
             if (!(in>>k) || k>=previous.size() || !r.selected.insert(k).second) return {};
         }
@@ -168,9 +181,47 @@ inline Universal &universal() {
     static Universal u;
     return u;
 }
+// This path samples the emulator's own frame before overlay composition.
+// Never capture the desktop or feed translated text back into recognition.
+inline bool ocr_due() {
+    auto &u=universal();
+    if (!u.screen || u.failed || u.folder.empty() || caption_options().menu) return false;
+    auto now=Universal::Clock::now();
+    if (now<u.next_sample) return false;
+    u.next_sample=now+std::chrono::milliseconds(120);
+    return true;
+}
+inline void submit_ocr(std::vector<uint32_t> frame,unsigned width,unsigned height) {
+    if (!width || !height || width>4096 || height>4096 || frame.size()!=size_t(width)*height) return;
+    auto &u=universal();
+    auto c=caption_options().cover.read().box;
+    std::vector<uint8_t> crop(c.w*c.h);
+    for (int y=0;y<c.h;++y) {
+        const unsigned row=(c.y+y)*height/544*width;
+        for (int x=0;x<c.w;++x) {
+            uint32_t p=frame[row+(c.x+x)*width/960];
+            crop[y*c.w+x]=uint8_t(((p&255)+2*((p>>8)&255)+((p>>16)&255))/4);
+        }
+    }
+    u.last_sample=Universal::Clock::now();
+    if (u.area.x==c.x && u.area.y==c.y && u.area.w==c.w && u.area.h==c.h && crop.size()==u.pixels.size()) {
+        // Ignore low contrast background motion, compare with the last submitted image.
+        unsigned changed=0;
+        for (size_t i=0;i<crop.size();++i)
+            changed+=std::abs(int(crop[i])-int(u.pixels[i]))>48;
+        if (changed<24) return;
+    }
+    u.area=c;
+    u.pixels.swap(crop);
+    u.change=u.last_sample;
+    ++u.sequence;
+    u.active={};
+    u.sent=false;
+    u.last_serial=0;
+}
 inline void observe_uniform(const void *ctx,const MemState &mem,Ptr<uint8_t> data,uint32_t size,int block) {
     auto &u=universal();
-    if (u.folder.empty() || u.failed || size<8 || !data) return;
+    if (u.screen || u.folder.empty() || u.failed || size<8 || !data) return;
     auto &s=u.states[ctx];
     const unsigned n=std::min(size,256u);
     if (!is_valid_addr_len(mem,data.address(),n)) return;
@@ -180,7 +231,7 @@ inline void observe_uniform(const void *ctx,const MemState &mem,Ptr<uint8_t> dat
 }
 inline void caption_texture(const void *ctx,unsigned index,const SceGxmTexture &t) {
     auto &u=universal();
-    if (index || u.folder.empty() || u.failed) return;
+    if (u.screen || index || u.folder.empty() || u.failed) return;
     auto &s=u.states[ctx];
     s.addr=0;
     unsigned w=gxm::get_width(t),h=gxm::get_height(t);
@@ -200,7 +251,7 @@ inline void caption_texture(const void *ctx,unsigned index,const SceGxmTexture &
 inline bool caption_draw(const renderer::Context *ctx,const MemState &mem,Ptr<const void>,
                          unsigned count,SceGxmIndexFormat,int) {
     auto &u=universal();
-    if (u.folder.empty() || u.failed) return false;
+    if (u.screen || u.folder.empty() || u.failed) return false;
     ++u.order;
     const auto &s=u.states[ctx];
     if (!s.addr || (count!=4 && count!=6) || !is_valid_addr_len(mem,s.addr,(s.h-1)*s.stride+s.w*s.step))
@@ -238,10 +289,13 @@ inline bool caption_draw(const renderer::Context *ctx,const MemState &mem,Ptr<co
             key=(key^b)*1099511628211ULL;
         }
     c.key=key;
-    if (k>=u.previous.size() || key!=u.previous[k]) u.changed=true;
+    // Several identical guest frames can land in one host presentation.
+    // Map repeated draws to the same slots, including their screen positions.
+    const auto slot=u.previous.empty() ? 0 : k%u.previous.size();
+    if (u.previous.empty() || key!=u.previous[slot]) u.changed=true;
     if (!k && !u.changed && u.sent) u.latch();
     // A reply can suppress only the same ordered draw on a subsequent frame.
-    return !u.changed && u.active.mode==2 && u.active.selected.contains(k);
+    return !u.changed && u.active.mode==2 && u.active.selected.contains(unsigned(slot));
 }
 
 inline void caption_frame(overlay::display_manager *manager) {
@@ -261,8 +315,12 @@ inline void caption_frame(overlay::display_manager *manager) {
     if (caption_options().menu) {
         layer->visible=true;
         layer->needs_redraw=true;
-    } else if (u.order) {
+    } else if (u.order || u.screen) {
         auto now=Universal::Clock::now();
+        if (!u.screen && !u.overflow && !u.draws.empty() &&
+            (u.changed || u.previous.size()!=u.draws.size())) {
+            u.draws.resize(unique_draw_count(u.draws));
+        }
         if (u.changed || u.overflow || u.previous.size()!=u.draws.size()) {
             ++u.sequence;
             u.change=now;
@@ -277,6 +335,10 @@ inline void caption_frame(overlay::display_manager *manager) {
         if (u.sequence && !u.sent && !u.overflow && now-u.change>=wait) {
             u.publish();
             u.poll=now;
+        }
+        if (u.screen && u.sent) {
+            if (now-u.last_sample>std::chrono::milliseconds(600)) u.active={};
+            else u.latch();
         }
         // The overlay follows the decision used for this frame's draws.
         if (layer->reply.id!=u.active.id || layer->reply.mode!=u.active.mode ||

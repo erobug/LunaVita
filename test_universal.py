@@ -8,7 +8,7 @@ from PIL import Image
 
 import subtitle_controls
 from universal import Draw, read_frame
-from universal_match import Index, Recognizer, blocks, position, respond, watch
+from universal_match import Index, Recognizer, blocks, position, respond, watch, decode_candidates
 
 
 def quad(slot,x,y,ink,w=22,h=22,screen=None):
@@ -23,6 +23,31 @@ def quad(slot,x,y,ink,w=22,h=22,screen=None):
 
 
 class UniversalTests(unittest.TestCase):
+    def test_screen_ellipsis_preserves_ambiguity(self):
+        idx=Index({'おはよう…':'早啊', '鳥…鳥':'鸟'})
+        from universal_match import screen_key
+        self.assertEqual(idx.screen[screen_key('おはよう・')],'早啊')
+        self.assertEqual(idx.screen[screen_key('鳥・・鳥')],'鸟')
+        self.assertNotEqual(screen_key('鳥・鳥'),screen_key('鳥…鳥'))
+        self.assertIsNone(Index({'雨…':'甲','雨・・':'乙'}).screen[screen_key('雨…')])
+
+    def test_screen_region_exact_only(self):
+        header=struct.pack('<6I',23,0xffffffff,20,30,40,25)
+        pixels=bytes([240,20])*500
+        seq,(region,)=decode_candidates(header+pixels)
+        self.assertEqual((seq,region.rect,region.slots),(23,(20,30,40,25),()))
+        for bad in (header+pixels[:-1],struct.pack('<6I',23,0xffffffff,930,30,40,25)+pixels):
+            with self.assertRaises(ValueError):
+                decode_candidates(bad)
+        ocr=Mock()
+        reader=Recognizer(Index({'青い花が咲きました。':'蓝花开了。'}),ocr)
+        ocr.recognize.return_value='青い花が咲きましだ。'
+        self.assertEqual(reader.recognize(region)[1],'')
+        ocr.recognize.return_value='青い花が咲きました。'
+        self.assertEqual(reader.recognize(region)[1],'蓝花开了。')
+        region.image.paste(255,(0,0,40,25))
+        self.assertEqual(reader.recognize(region),('',''))
+
     def test_cover_controls_do_not_reset_font_or_offsets(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)

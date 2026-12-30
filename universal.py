@@ -109,10 +109,13 @@ def main():
     mode=p.add_mutually_exclusive_group()
     mode.add_argument('--probe',action='store_true',help='仅采集最新一组绘制')
     mode.add_argument('--inspect',action='store_true',help='高亮候选区域，保留日文')
+    p.add_argument('--screen',action='store_true',help='用 F8 遮罩范围读取模拟器画面，仅精确查库')
     p.add_argument('--region',type=int,choices=range(1,10),default=1,help='按字数排序的候选区域编号')
     p.add_argument('--db',type=Path,help='本机预翻译 SQLite')
     p.add_argument('--font',type=Path,help='本机中文字体文件')
     args=p.parse_args()
+    if args.screen and args.region!=1:
+        p.error('画面模式只有一个区域，请在 F8 中调整范围')
     title=capture.select_title(args.title)
     with portable_lock():
         check_portable(title,EXE)
@@ -130,6 +133,9 @@ def main():
                  LUNAVITA_SUBTITLES=str(folder))
         for key in ('VITA3K_QR_SESSION','LUNAVITA_MPK','LUNAVITA_OCR','LUNAVITA_TRACE'):
             env.pop(key,None)
+        env.pop('LUNAVITA_SCREEN',None)
+        if args.screen:
+            env['LUNAVITA_SCREEN']='1'
         if args.probe:
             return subprocess.call([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)
         from universal_match import run

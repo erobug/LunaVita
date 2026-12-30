@@ -32,6 +32,7 @@ LunaVita 是面向 Windows 的独立 Vita3K 翻译工具。可让游戏原生绘
 ## 新游戏与通用取词
 
 - [Universal](Run-Universal.cmd) 直接启动便携环境中的游戏，按渲染坐标重组字形，匹配后显示透明字幕。未知游戏可先用[观察模式](Run-Universal-Inspect.cmd)高亮候选区域。支持范围和实测限制见 [Universal 说明](docs/UNIVERSAL.md)。
+- 若独立字形无法捕获，试用 [Universal 画面识别](Run-Universal-Screen.cmd)。按 F8 选择「随字幕」，取色并框住正文。两种模式都可以按游戏调整识别等待时间。
 - [QuinRose 透明字幕](docs/QR-SUBTITLES.md) 会索引全剧本，按场景加载译文。可启动 [Alice](Run-Subtitles-Alice.cmd) 和 [源氏恋絵巻](Run-Subtitles-Genji.cmd)，按 F8 实时调节字体、字号和位置。[Crimson Empire](Run-Subtitles-CrimsonEmpire.cmd) 和 [12ji](Run-Subtitles-12ji.cmd) 已通过离线验证。
 - [透明字幕实验](docs/SUBTITLES.md) 使用独立的 [PCSG01183 字幕启动器](Run-Subtitles-MemoriesOff.cmd)。进入已翻译的开场对白后按 F8，可以实时移动字幕、更换字体和调整字号。
 - [PCSG01183 跨引擎实测](docs/MPK.md) 使用 MAGES 的 MPK 脚本和字库。双击 [Run-MPK-MemoriesOff.cmd](Run-MPK-MemoriesOff.cmd) 可查看本机自建 SQLite 的开场中文样例。

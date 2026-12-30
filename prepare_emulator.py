@@ -15,6 +15,7 @@ FILES = ('vita3k/overlay/include/overlay/lunavita_panel.h', 'vita3k/sdl-frontend
          'vita3k/overlay/include/overlay/lunavita_cover.h',
          'vita3k/renderer/src/lunavita_subtitles.h',
          'vita3k/renderer/src/lunavita_universal.h',
+         'vita3k/renderer/src/lunavita_draws.h',
          'vita3k/renderer/src/lunavita_qr_marker.h',
          'vita3k/renderer/src/lunavita_qr_lines.h',
          'vita3k/renderer/src/lunavita_qr_canvas.h',
