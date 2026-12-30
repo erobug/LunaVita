@@ -31,13 +31,17 @@ GAMES = {
 ORIGINALS = (*qr.FILES, 'CSV.QPI', 'CSV.QPK')
 
 
-def check_portable(title, exe=EXE):
-    check(exe.is_file(), f'Missing {exe}')
+def check_storage():
     config = (PORTABLE / 'config.yml').read_text(encoding='utf-8-sig')
     prefs = [line.split(':', 1)[1].strip().strip('"\'') for line in config.splitlines()
              if line.startswith('pref-path:')]
     check(len(prefs) == 1 and Path(prefs[0]).resolve() == UX.parent,
-          'Vita3K pref-path must point to the isolated portable/fs directory')
+          f'请检查 portable/config.yml 中的 pref-path，应指向 {UX.parent.as_posix()}')
+
+
+def check_portable(title, exe=EXE):
+    check(exe.is_file(), f'Missing {exe}')
+    check_storage()
     for path in (UX, UX/'user', UX/'app', UX/'license', UX/'app'/title, UX/'license'/title):
         check(path.resolve() == path, f'Redirected portable path: {path}')
     check(not (UX/'patch'/title).exists(), 'A portable patch could override the test resources')
@@ -133,7 +137,7 @@ def auto_game(args, items, active):
     app = UX/'app'/title
     source = app if app.exists() else regular/'app'/title
     check_app(source, title)
-    check(not (regular/'patch'/title).exists(), 'Separate update detected. Check the applicable DATA version first.')
+    check(app.exists() or not (regular/'patch'/title).exists(), 'Separate update detected. Check the applicable DATA version first.')
     db = args.pretrans or Path((ROOT/(title+'.source.txt')).read_text(encoding='utf-8-sig').strip())
     check(db.is_file(), 'Missing translation database')
     if args.check:
@@ -156,11 +160,15 @@ def run(args):
     if args.auto:
         return auto_game(args, items, active)
     check(title in GAMES or title == ALICE, 'Unknown title. Use --auto for a new QR game.')
-    if title == ALICE:
-        app = UX/'app'/title
+    app = UX/'app'/title
+    # New installations have no developer snapshot. Build from the player's own inputs.
+    legacy = title in GAMES and (ROOT/'sessions'/title/GAMES[title][1]/'session.json').is_file()
+    if not legacy or args.pretrans:
         check_app(app, title)
-        db = Path(os.getenv('LUNAVITA_ALICE_DB') or (ROOT/'alice-db.txt').read_text(encoding='utf-8-sig').strip())
-        check(db.is_file(), 'Missing Alice database')
+        setting = ROOT/('alice-db.txt' if title == ALICE else title+'.db.txt')
+        override = os.getenv('LUNAVITA_ALICE_DB') if title == ALICE else None
+        db = args.pretrans or Path(override or setting.read_text(encoding='utf-8-sig').strip())
+        check(db.is_file(), f'{title}: missing translation database')
         if args.check:
             print(title, 'portable app and database OK')
             return 0
@@ -182,7 +190,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('title')
     parser.add_argument('--auto', action='store_true', help='Infer an offline profile for a Japanese installation')
-    parser.add_argument('--pretrans', type=Path, help='SQLite path for --auto')
+    parser.add_argument('--pretrans', type=Path, help='SQLite path for the installed game')
     parser.add_argument('--engine', help='Offline machineTrans field for --auto')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true', help='Read-only preflight')

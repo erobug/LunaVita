@@ -26,7 +26,20 @@ BG, INK, MUTED, GREEN = '#f2f5f8', '#162238', '#55677c', '#087469'
 NAVY, MINT = '#141e34', '#81e6d7'
 FONT = 'Microsoft YaHei UI'
 MODES = {'menu':'内嵌 · QuinRose 字库', 'auto-layout':'外挂 · 自动定位',
+         'hook-overlay':'外挂 · Hook 纯色遮罩',
          'universal':'外挂 · Universal 手动 / OCR', 'subtitles':'外挂 · QR / MAGES 字幕'}
+HOOK_MODES = ('auto-layout', 'hook-overlay')
+
+
+def settings_mode(kind):
+    return 'universal' if kind == 'hook-overlay' else kind
+
+
+def qr_database_setting(title, kind):
+    if title == 'PCSG00614':
+        return fonts.LOCAL/'alice-db.txt'
+    suffix = '.source.txt' if title == 'PCSG00619' and kind == 'menu' else '.db.txt'
+    return fonts.LOCAL/(title+suffix)
 
 
 def games(mode):
@@ -35,7 +48,7 @@ def games(mode):
     if mode=='subtitles':
         return {**{k:GAMES[k] for k in ('PCSG00614','PCSG00619','PCSG00481','PCSG00561')},
                 'PCSG01183':'Memories Off'}
-    titles={p.name for root in (fonts.LOCAL/'bin/portable/fs/ux0/app',fonts.LOCAL/mode)
+    titles={p.name for root in (fonts.LOCAL/'bin/portable/fs/ux0/app',fonts.LOCAL/settings_mode(mode))
             if root.is_dir() for p in root.iterdir() if p.is_dir() and re.fullmatch('[A-Z]{4}[0-9]{5}',p.name)}
     return {k:GAMES.get(k,'Vita') for k in sorted(titles or GAMES.keys())}
 
@@ -46,8 +59,8 @@ def launch_args(title, kind='menu'):
         if title == 'PCSG01183':
             return args + [str(Path(__file__).with_name('subtitle_mode.py'))]
         return args + [str(Path(__file__).with_name('qr_subtitles.py')), title]
-    if kind in ('auto-layout', 'universal'):
-        flags = ['--hook', '--auto-layout'] if kind == 'auto-layout' else ['--screen']
+    if kind in HOOK_MODES or kind == 'universal':
+        flags = ['--hook', '--'+kind] if kind in HOOK_MODES else ['--screen']
         return args + [str(Path(__file__).with_name('universal.py')), title, *flags]
     args += [str(Path(__file__).with_name('launch_qr.py')), title]
     if title == 'PCSG00619':
@@ -204,8 +217,8 @@ class FontPanel:
     def load(self, event=None):
         self.loading=True
         self.title=self.games[self.game.current()]
-        self.folder=self.session_dir or fonts.LOCAL/self.kind/self.title
-        if self.kind=='auto-layout' and not self.editor:
+        self.folder=self.session_dir or fonts.LOCAL/settings_mode(self.kind)/self.title
+        if self.kind in HOOK_MODES and not self.editor:
             self.hooks.pack(side='left',padx=self.px(8))
         else:
             self.hooks.pack_forget()
@@ -300,7 +313,7 @@ class FontPanel:
             return
         from hook_panel import HookPanel
         try:
-            if HookPanel(self.win,self.folder,self.title).ask():
+            if HookPanel(self.win,fonts.LOCAL/'auto-layout'/self.title,self.title).ask():
                 self.message('已更新当前版本的 Hook 偏好，下次启动生效。')
         except (OSError,ValueError) as exc:
             self.message(str(exc),True)
@@ -310,13 +323,13 @@ class FontPanel:
             return
         # The child owns the game and portable lock even if the panel closes.
         args=launch_args(self.title,self.kind)
-        if self.kind in ('auto-layout','universal'):
+        if self.kind in HOOK_MODES or self.kind=='universal':
             from translation_panel import TranslationPanel
             manual=None
-            if self.kind=='auto-layout':
+            if self.kind in HOOK_MODES:
                 from hook_panel import installed,saved_launch
                 try:
-                    flags,manual=saved_launch(self.folder,self.title,installed(self.title))
+                    flags,manual=saved_launch(fonts.LOCAL/'auto-layout'/self.title,self.title,installed(self.title))
                 except (OSError,ValueError) as exc:
                     self.message(str(exc),True)
                     return
@@ -324,6 +337,18 @@ class FontPanel:
             options=TranslationPanel(self.win,self.folder,self.title,manual=manual).ask()
             if not options:return
             args+=options
+        elif self.title in GAMES:
+            setting=qr_database_setting(self.title,self.kind)
+            try:
+                db=Path(setting.read_text(encoding='utf-8-sig').strip()) if setting.is_file() else None
+                if not db or not db.is_file():
+                    selected=filedialog.askopenfilename(parent=self.win,title='选择本作的 SQLite 预翻译库',
+                        filetypes=[('SQLite','*.sqlite *.sqlite3 *.db'),('所有文件','*.*')])
+                    if not selected:return
+                    fonts.write_setting(setting,selected)
+            except (OSError,ValueError) as exc:
+                self.message(str(exc),True)
+                return
         self.log = self.folder/f'launch-{os.getpid()}.log'
         try:
             with self.log.open('wb') as output:
@@ -372,6 +397,8 @@ if __name__ == '__main__':
         sys.exit(1)
     if len(sys.argv)==4 and sys.argv[1]=='--editor' and sys.argv[3] in MODES:
         panel=FontPanel(window,sys.argv[2],sys.argv[3],True)
+    elif len(sys.argv)==3 and sys.argv[1]=='--portable':
+        panel=FontPanel(window,sys.argv[2],target='auto-layout')
     else:
         panel=FontPanel(window)
     window.mainloop()

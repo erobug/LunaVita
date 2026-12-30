@@ -83,3 +83,17 @@ python -B build_capture.py --universal
 每次选表中一行。准备多个入口时分次构建。启动器和 C++ 端需要使用同一版协议，更新源码后重新构建会用到的入口。上游完整工程可参考 `build/Vita3K/building.md`，请使用独立构建目录。日常启动器查找的是表中的文件名。
 
 现在可以回到[首次启动](GUIDE.md#首次启动)。若出现 `StopIteration`，先核对工作路径中是否有空格、编译器是否为 `cl.exe`、构建目录和生成器是否与第 3 步一致。
+
+## 6. 组装 Windows x64 预览包
+
+此步骤供维护者使用。先按上表分别构建 `--universal`、`--menu`、`--qr-subtitles`、`--subtitles`、`--mpk` 和无参数的采集入口。使用标准安装的 64 位 CPython、Tcl/Tk 和 Pillow。当前打包验证环境为 Python 3.15.2、Tk 9.0、Pillow 13.0.0、Qt 6.11.0 和 VC145 x64 CRT。打包器用 `hashlib.file_digest`，需要 Python 3.11 或更新版。
+
+~~~powershell
+$crt = Get-ChildItem "$env:VSINSTALLDIR\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+    Sort-Object FullName -Descending | Select-Object -First 1
+python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.1
+~~~
+
+[打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。
+
+产物为 `build/release/*.zip` 与 `.zip.sha256`。将 ZIP 解压到全新目录，依次验证 01 能打开初始设置并生成指向本包的 `pref-path`、02 在没有游戏时能提示安装、装好后能打开面板。从 `app` 执行 `.\python\python.exe -B -X utf8 portable_start.py --check` 可检验隔离环境与主要依赖。分发前再次确认 `portable` 内只有占位说明，没有存档、游戏许可、固件、字体、数据库或日志。核对相应版本的源码可获取性、第三方分发条款和许可文件后再公开发布。

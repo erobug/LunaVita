@@ -62,6 +62,31 @@ class LauncherTest(unittest.TestCase):
             app.provision(self.title, False)
         self.assertEqual((self.target/'DATA/KS.QPI').read_bytes(), b'conflict')
 
+    def test_portable_qr_uses_own_database_without_old_snapshot(self):
+        from argparse import Namespace
+        self.session.rename(self.session.with_name('unused'))
+        (self.target/'sce_sys').mkdir(parents=True)
+        (self.target/'eboot.bin').write_bytes(b'test')
+        (self.target/'sce_sys/param.sfo').write_bytes(self.title.encode())
+        db = self.root/'player.sqlite'
+        db.touch()
+        (self.root/(self.title+'.db.txt')).write_text(str(db), encoding='utf8')
+        args = Namespace(title=self.title, auto=False, pretrans=None, check=False)
+        with (patch.object(app,'check_portable'), patch.object(app,'prepare_font_session') as prepare,
+              patch.object(app,'start_session',return_value=0), patch.object(app,'provision') as provision):
+            self.assertEqual(app.run(args),0)
+            self.assertEqual(prepare.call_args.args[1:3],(self.target,db))
+            provision.assert_not_called()
+
+    def test_storage_rejects_moved_portable_folder(self):
+        config = self.ux.parents[1]/'config.yml'
+        with patch.object(app, 'PORTABLE', config.parent):
+            config.write_text(f'pref-path: {self.ux.parent}',encoding='utf8')
+            app.check_storage()
+            config.write_text(f'pref-path: {self.real.parent}',encoding='utf8')
+            with self.assertRaisesRegex(ValueError,'pref-path'):
+                app.check_storage()
+
     def test_failed_copy_does_not_publish(self):
         with patch.object(app.shutil, 'copy2', side_effect=OSError('copy failed')):
             with self.assertRaises(OSError):

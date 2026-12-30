@@ -19,6 +19,13 @@ DB = HOME/'captured.sqlite'
 
 def provision(exe=EXE):
     check_portable(TITLE, exe)
+    license_dir = UX/'license'/TITLE
+    if GAME.is_dir() and license_dir.is_dir() and any(p.is_file() for p in license_dir.iterdir()):
+        check_app(GAME, TITLE)
+        import mages
+        for name, expected in (('script.mpk', mages.SCRIPT), ('system.mpk', mages.SYSTEM)):
+            check(qr.digest(GAME/name) == expected, f'Unsupported portable revision: {name}')
+        return
     regular = Path(os.environ['APPDATA'])/'Vita3K/Vita3K/ux0'
     check(not (regular/'patch'/TITLE).exists(), 'Separate update detected')
     source = regular/'app'/TITLE

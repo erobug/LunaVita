@@ -88,6 +88,10 @@ class StyleTest(unittest.TestCase):
     def test_launch_modes(self):
         args=font_panel.launch_args
         self.assertEqual(args('PCSG00611','auto-layout')[-2:],['--hook','--auto-layout'])
+        self.assertEqual(args('PCSG00829','hook-overlay')[-2:],['--hook','--hook-overlay'])
+        self.assertEqual(font_panel.settings_mode('hook-overlay'),'universal')
+        self.assertEqual(font_panel.qr_database_setting('PCSG00619','menu').name,'PCSG00619.source.txt')
+        self.assertEqual(font_panel.qr_database_setting('PCSG00619','subtitles').name,'PCSG00619.db.txt')
         self.assertEqual(args('PCSG00611','universal')[-1],'--screen')
         self.assertEqual(Path(args('PCSG01183','subtitles')[-1]).name,'subtitle_mode.py')
         self.assertEqual(Path(args('PCSG00614','subtitles')[-2]).name,'qr_subtitles.py')

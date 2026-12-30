@@ -126,7 +126,8 @@ def prepare(title,exe,folder,args):
         (folder/name).unlink(missing_ok=True)
     env=dict(os.environ,LUNAVITA_UNIVERSAL=str(folder),LUNAVITA_MENU=str(folder),
              LUNAVITA_SUBTITLES=str(folder))
-    env.update(subtitle_controls.fonts.panel_env(title,'auto-layout' if args.auto_layout else 'universal'))
+    panel_mode = 'hook-overlay' if args.hook_overlay else 'universal'
+    env.update(subtitle_controls.fonts.panel_env(title,'auto-layout' if args.auto_layout else panel_mode))
     for key in ('VITA3K_QR_SESSION','LUNAVITA_MPK','LUNAVITA_OCR','LUNAVITA_TRACE'):
         env.pop(key,None)
     env.pop('LUNAVITA_SCREEN',None)
