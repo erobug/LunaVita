@@ -4,6 +4,10 @@
 
 **让中文字幕直接出现在 PS Vita 游戏原本的对白框里。**
 
+### 游戏中按 <kbd>F8</kbd> 呼出 LunaVita 菜单
+
+[调整字幕位置和字号](docs/GUIDE.md#调整字幕) · [更换字体与字效](docs/GUIDE.md#独立字体窗口) · [遮罩取色与框选](docs/GUIDE.md#取色和框选)
+
 基于 Windows 版 Vita3K · 支持本地 SQLite 译文库与本机 [LunaTranslator](https://github.com/erobug/LunaTranslator) 实时补译
 
 **[下载 Windows x64 测试版（v0.1.0-preview.7）](https://github.com/erobug/LunaVita/releases/tag/v0.1.0-preview.7)** · [使用说明](docs/GUIDE.md) · [开发与实验](docs/DEVELOPMENT.md) · [Motivation](docs/MOTIVATION.md) · [反馈游戏兼容性](https://github.com/erobug/LunaVita/issues/new?template=compatibility.md)
