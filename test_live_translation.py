@@ -127,6 +127,40 @@ class LiveTests(unittest.TestCase):
         self.assertFalse(live.Config(engine='demo').path(self.root,self.title).exists())
         self.assertFalse(live.Config().path(self.root,'PCSG00614').exists())
 
+    def test_manual_hook_live_hybrid_and_offline_share_only_their_own_cache(self):
+        cfg=live.Config(engine='demo')
+        scope='a'*24
+        flags=dict(manual_hook=scope,hook_scope=scope)
+        formal=cfg.path(self.root,self.title)
+        live.prepare_cache(formal,None)
+        live.save(formal,'春の海','demo','原缓存')
+        before=formal.read_bytes()
+        seed=self.root/'seed.sqlite'
+        live.prepare_cache(seed,None)
+        live.save(seed,'秋風','rengong','秋风')
+        self.send(1,'春の海')
+        with service([dict(id='demo',result='春天的海'),dict(id='demo',result='蓝天')]) as (url,calls):
+            reader=self.reader('live','demo',url,**flags)
+            self.assertEqual(reader.client.path,cfg.path(self.root,self.title,scope))
+            self.run_watch(reader,lambda:self.visible()!=(1,'春天的海'))
+            reader=self.reader('hybrid','demo',url,seed,**flags)
+            self.assertEqual(reader.index.exact['春の海'],'春天的海')
+            self.assertEqual(reader.index.exact['秋風'],'秋风')
+            self.send(2,'青空')
+            self.run_watch(reader,lambda:self.visible()!=(2,'蓝天'))
+            self.assertEqual([query['text'][0] for _,query in calls],['春の海','青空'])
+        self.assertEqual(formal.read_bytes(),before)
+        self.assertEqual(self.reader('offline','demo').index.exact['春の海'],'原缓存')
+        self.assertEqual(self.reader('offline','demo',**flags).index.exact['青空'],'蓝天')
+        for options in [dict(engine='demo',hook_scope='b'*24),dict(engine='other',**flags)]:
+            other=self.reader('hybrid',db=seed,**options)
+            self.assertNotIn('青空',other.index.exact)
+            other.client.close()
+        for invalid in [dict(manual_hook='saved'),dict(hook_scope='../'),dict(inspect=True,**flags),
+                        dict(candidate='1'),dict(discover=True)]:
+            with self.assertRaises(ValueError):
+                self.reader(**invalid)
+
     def test_hybrid_respects_human_normalization_and_never_edits_seed(self):
         seed=self.root/'input.sqlite'
         live.prepare_cache(seed,None)

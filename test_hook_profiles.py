@@ -12,6 +12,7 @@ import hook_layout
 import hook_panel as panel
 import hook_profiles as profiles
 import luna_hook
+from translation_panel import TranslationPanel
 from test_luna_hook import packet, sfo
 import universal_match as match
 
@@ -72,31 +73,117 @@ class Profiles(unittest.TestCase):
         cfg=source.settings(('R3','utf-8','plain'))
         file=panel.preference(self.root,self.ver)
         file.write_text(json.dumps(cfg))
-        with patch.object(panel,'installed',return_value=self.ver):
-            flags=panel.launch_options(self.root,self.title)
-            self.assertEqual(flags,['--saved-hook','--register','R3','--codec','utf-8','--filter','plain'])
-            preview=panel.preview_args(self.title,flags)
+        with self.subTest('load saved preference'):
+            flags,manual=panel.saved_launch(self.root,self.title,self.ver)
+            self.assertEqual(flags,['--manual-hook',manual.key])
+            self.assertFalse(manual.confirmed())
+            self.assertEqual(manual.wire,'2164260864 512 1 2164260868 3 3')
+            preview=panel.preview_args(self.title,source.arguments(*cfg['values']))
             self.assertIn('--inspect',preview)
+            self.assertNotIn('--manual-hook',preview)
             self.assertNotIn('--auto-layout',preview)
             self.assertIsNone(panel.restore(self.root,self.title,'01.02'))
             self.assertEqual(before,saved.read_bytes())
             for key,val in [('values',['--endpoint','cp932','plain']),('sites',[]),('source','../bad#1')]:
                 file.write_text(json.dumps(dict(cfg,**{key:val})))
                 with self.assertRaises(ValueError):
-                    panel.launch_options(self.root,self.title)
+                    panel.saved_launch(self.root,self.title,self.ver)
             file.write_text('{}')
-            self.assertEqual(panel.launch_options(self.root,self.title),[])
+            self.assertEqual(panel.saved_launch(self.root,self.title,self.ver),([],None))
 
-    def test_tuning_is_offline_and_not_a_candidate_reference(self):
+    def test_saved_tuning_needs_confirmation_for_the_effective_settings(self):
+        self.save()
+        folder=self.root/'auto-layout'/self.title
+        folder.mkdir(parents=True)
+        source=panel.sources(self.title,self.ver)[0][0]
+        def select(*values):
+            panel.preference(folder,self.ver).write_text(json.dumps(source.settings(values)))
+            return panel.saved_launch(folder,self.title,self.ver)[1]
+        manual=select('R3','utf-8','format')
+        self.args.manual_hook=manual.key
+        def resolve():
+            return profiles.resolve(self.title,sfo(b'01.01'),self.args)
+        self.assertEqual(resolve(),manual.wire)
+        self.assertEqual(self.args.hook_scope,manual.key)
+        for mode in ('live','hybrid'):
+            self.args.mode=mode
+            with self.assertRaisesRegex(ValueError,'确认'):
+                resolve()
+        manual.confirm()
+        for mode in ('live','hybrid','offline'):
+            self.args.mode=mode
+            self.assertEqual(resolve(),manual.wire)
+        self.args.mode='live'
+        for values in [('R1','utf-8','format'),('R3','utf-8','plain'),('R3','utf-16le','format')]:
+            changed=select(*values)
+            self.assertNotEqual(manual.key,changed.key)
+            self.assertFalse(changed.confirmed())
+            with self.assertRaisesRegex(ValueError,'变更'):
+                resolve()
+            with patch.object(self.args,'manual_hook','saved'),self.assertRaisesRegex(ValueError,'确认'):
+                resolve()
+        self.assertIsNone(select(*source.defaults()))
+        with self.assertRaises(ValueError):
+            resolve()
+
+    def test_native_alternate_has_its_own_confirmation(self):
+        title,ver=luna_hook.KENKA,'01.00'
+        folder=self.root/'auto-layout'/title
+        folder.mkdir(parents=True)
+        primary,alt=panel.sources(title,ver)[0]
+        self.args.manual_hook='saved'
+        for source in (primary,alt):
+            panel.preference(folder,ver).write_text(json.dumps(source.settings(('R1','',''))))
+            _,manual=panel.saved_launch(folder,title,ver)
+            self.assertFalse(manual.confirmed())
+            manual.confirm()
+            self.args.mode='hybrid'
+            self.assertIsNone(profiles.resolve(title,sfo(b'01.00'),self.args))
+            self.assertEqual(self.args.register,'R1')
+            self.assertEqual(self.args.hook_alt,source==alt)
+
+    def test_confirmation_only_on_online_submit_and_cancel_keeps_panel_open(self):
+        self.save()
+        source=panel.sources(self.title,self.ver)[0][0]
+        cfg=source.settings(('R3','utf-8','plain'))
+        panel.preference(self.root,self.ver).write_text(json.dumps(cfg))
+        _,manual=panel.saved_launch(self.root,self.title,self.ver)
+        settings=dict(endpoint='http://127.0.0.1:12345/api/translate',db='',engine='',timeout='8')
+        def submit(mode):
+            dialog=SimpleNamespace(file=self.root/'translation.json',win=Mock(),result=None,
+                                   mode=Mock(),manual=manual,vars={k:Mock() for k in settings})
+            dialog.mode.get.return_value=mode
+            for k,v in settings.items():
+                dialog.vars[k].get.return_value=v
+            TranslationPanel.submit(dialog)
+            return dialog
+        with patch('translation_panel.messagebox.askyesno',side_effect=[False,True]) as confirm:
+            self.assertEqual(submit('offline').result,['--mode','offline'])
+            confirm.assert_not_called()
+            cancelled=submit('live')
+            self.assertIsNone(cancelled.result)
+            cancelled.win.destroy.assert_not_called()
+            self.assertFalse(manual.confirmed())
+            self.assertEqual(submit('hybrid').result[:2],['--mode','hybrid'])
+            self.assertTrue(manual.confirmed())
+            self.assertEqual(submit('live').result[:2],['--mode','live'])
+            self.assertEqual(confirm.call_count,2)
+
+    def test_temporary_tuning_is_offline_and_not_a_candidate_reference(self):
         import argparse
         p=argparse.ArgumentParser()
         profiles.options(p,pilot=True)
         p.set_defaults(hook=True,hook_alt=False,mode='offline',inspect=True,check_hooks=True)
         args=p.parse_args(['--register','R1','--from-run','test','--candidate','1'])
         profiles.validate(args)
-        for field,value in [('save_hook',True),('use_samples',True),('mode','live'),('saved_hook',True),('hook',False)]:
+        for field,value in [('save_hook',True),('use_samples',True),('mode','live'),('saved_hook',True),
+                            ('hook',False),('manual_hook','saved')]:
             with patch.object(args,field,value),self.assertRaises(ValueError):
                 profiles.validate(args)
+        args=p.parse_args(['--manual-hook'])
+        args.inspect=False
+        args.mode='live'
+        profiles.validate(args)
 
     def test_builtin_bypasses_corrupt_file(self):
         path = profiles.path(luna_hook.KENKA,'01.00')
@@ -139,6 +226,16 @@ class Profiles(unittest.TestCase):
         source=panel.candidates(self.title,self.ver,name)[0]
         self.assertEqual(source.arguments(*source.defaults()),['--from-run',name,'--candidate','1','--blind'])
         self.assertNotIn('夏',str(source.settings(source.defaults())))
+        saved=self.root/'auto-layout'/self.title
+        saved.mkdir(parents=True)
+        panel.preference(saved,self.ver).write_text(json.dumps(source.settings(source.defaults())))
+        _,manual=panel.saved_launch(saved,self.title,self.ver)
+        self.assertEqual(manual.wire,profiles.encode(result,self.title,self.ver))
+        self.assertNotIn('夏',manual.description)
+        manual.confirm()
+        self.args.manual_hook=manual.key
+        self.args.mode='live'
+        self.assertEqual(profiles.resolve(self.title,sfo(b'01.01'),self.args),manual.wire)
         self.assertEqual(len(reviewed['first']),1)
         self.assertEqual(result['sites'],[dict(self.site,filter='plain')])
         self.assertNotIn('夏',str(result))

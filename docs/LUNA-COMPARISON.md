@@ -14,6 +14,8 @@
 
 ## Universal 实时翻译
 
+保存的手调入口沿用下述 Luna HTTP 协议。模拟器端负责[确认原文和隔离缓存](UNIVERSAL.md#手调入口的在线翻译)，不向翻译器传递寄存器、入口地址或采样记录。PCSG00611 日版 01.00 选择盲排中的 R3 候选后，以 VitaPilot 和本机模拟接口复测开场四句。前三句完成隐字与字幕显示，末句模拟服务失败时保留原文。此轮没有调用真实翻译商。
+
 核对 fork 的 [servicecollection.py](https://github.com/erobug/LunaTranslator/blob/HEAD/src/LunaTranslator/network/server/servicecollection.py)（blob `9f22edafbc4fe7cdef80fe2db461d5c0a296bf42`）。复用 `/api/list/translator` 读取可用 ID，并通过 `/api/translate` 发送 `text` 和可选的 `id`。Luna 负责翻译器、凭据和服务配置。QR 预取与 Universal 共用[本机 HTTP 客户端](../translator/runtime/luna_api.py)，各自按 GOF 或字幕格式验证输出。Luna 的服务等待翻译完成，[实时客户端](../live_translation.py) 独立于帧循环，避免阻塞本地命中。参见[三种模式](UNIVERSAL.md#实时翻译与离线缓存)和[本机模拟服务实测](PILOT.md#实时翻译回归)。
 
 ## 字体效果与自选位

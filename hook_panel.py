@@ -1,5 +1,6 @@
 """Select an existing guest text source and compare raw lines before playing."""
 from dataclasses import dataclass
+import hashlib
 import json
 from pathlib import Path
 import queue
@@ -29,6 +30,7 @@ class Source:
     flags: tuple
     sites: tuple = ()
     sample: str = ''
+    segment: tuple = ()
 
     def defaults(self):
         if len(self.sites)==1:
@@ -70,11 +72,13 @@ def sources(title,ver):
         try:
             data=json.loads(path.read_text(encoding='utf8'))
             profiles.encode(data,title,ver)
-            result.append(Source('saved','本机验证记录',('--saved-hook',),tuple(data['sites'])))
+            result.append(Source('saved','本机验证记录',('--saved-hook',),tuple(data['sites']),
+                                 segment=(data['base'],data['size'])))
         except ERRORS:
             errors.append('验证记录无效，可改用内置规则。')
     if preset:=profiles.PRESETS.get((title,ver)):
-        result.append(Source('builtin','Luna 推荐  ·  R3',('--builtin',),tuple(preset['sites'])))
+        result.append(Source('builtin','Luna 推荐  ·  R3',('--builtin',),tuple(preset['sites']),
+                             segment=(preset['base'],preset['size'])))
     elif title in luna_hook.SUPPORTED and ver=='01.00':
         result.append(Source('builtin','游戏专用内置规则',('--builtin',)))
         if title==luna_hook.KENKA:
@@ -83,10 +87,10 @@ def sources(title,ver):
 
 
 def candidates(title,ver,run):
-    _,_,rows=profiles.discovery(title,ver,run,True)
+    base,size,rows=profiles.discovery(title,ver,run,True)
     return [Source(run+'#'+str(i),f"#{i}   {s['guest_pc']}   {s['register']}   {s['codec']}   ·   {len(s['samples'])} 个停点",
                    ('--from-run',run,'--candidate',str(i),'--blind'),(s,),
-                   '\n'.join(f'{k}    {v}' for k,v in s['samples'].items()))
+                   '\n'.join(f'{k}    {v}' for k,v in s['samples'].items()),(base,size))
             for i,s in enumerate(rows,1)]
 
 
@@ -112,12 +116,51 @@ def restore(folder,title,ver):
     raise ValueError('Hook 来源或设置已变化，请在「Hook 试跑」重新选择或恢复自动。')
 
 
-def launch_options(folder,title):
-    selection=restore(folder,title,installed(title))
+@dataclass(frozen=True)
+class ManualHook:
+    key: str
+    description: str
+    confirmation: Path
+    wire: str | None
+    register: str
+    alternate: bool
+
+    def confirmed(self):
+        try:
+            return self.confirmation.read_text(encoding='ascii').strip()==self.key
+        except (OSError,UnicodeError):
+            return False
+
+    def confirm(self):
+        font_menu.write_setting(self.confirmation,self.key)
+
+
+def saved_launch(folder,title,ver):
+    selection=restore(folder,title,ver)
     if selection is None:
-        return []
+        return [],None
     src,values=selection
-    return src.arguments(*values)
+    flags=src.arguments(*values)
+    if not any(k in flags for k in ('--candidate','--register','--codec')):
+        return flags,None
+    reg,codec,kind=values
+    wire=None
+    if src.sites:
+        # Use the freshly validated source, never a PC from the preference.
+        rows=[dict(row,register=reg or row['register'],codec=codec or row['codec'],
+                   filter=kind or row['filter']) for row in src.sites]
+        base,size=src.segment
+        wire=profiles.encode(dict(schema=1,title=title,version=ver,base=base,size=size,sites=rows),title,ver)
+        detail='\n'.join(f"{s['guest_pc']}   {s['register']}   {s['codec']}   {s['filter']}" for s in rows)
+    else:
+        detail=src.label+'   '+reg
+    # A different run/rank with identical effective parameters can reuse the
+    # same cache. Never hash samples or store dialogue in the confirmation.
+    identity=[title,ver,wire or [src.key,reg]]
+    key=hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
+    manual=ManualHook(key,f'{title}   {ver}\n{detail}',folder/f'hook-confirmed-{ver}.txt',
+                      wire,reg,src.key=='alt')
+    return ['--manual-hook',key],manual
 
 
 def preview_args(title,flags):
@@ -184,7 +227,7 @@ class HookPanel:
         self.output=ScrolledText(body,width=54,height=7,font=(FONT,10),wrap='char',relief='flat',
                                  padx=px(10),pady=px(8),bg='#141e34',fg='#daeeef',state='disabled')
         self.output.pack(fill='both',pady=px(8))
-        label(body,'试跑只看原文，不联网、不隐字。关闭游戏后可换参数重试。\n保存仅影响此版本的自动定位启动，手调和盲排候选仅供离线使用。','#55677c',9).pack(fill='x')
+        label(body,'试跑只看原文，不联网、不隐字。关闭游戏后可换参数重试。\n保存后可选离线、混合或纯实时翻译。首次在线使用需确认取词。','#55677c',9).pack(fill='x')
         self.status=label(body,'',ACCENT,9)
         self.status.configure(wraplength=px(490))
         self.status.pack(fill='x',pady=px(6))

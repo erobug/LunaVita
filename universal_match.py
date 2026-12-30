@@ -555,7 +555,10 @@ def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overl
 def setup_reader(title,folder,env,args):
     config=live.Config.from_args(args)
     seed=None if config.mode=='live' else args.db or database(title)
-    cache=config.path(getattr(args,'translation_root',capture.LOCAL),title)
+    scope=getattr(args,'hook_scope',None)
+    if getattr(args,'manual_hook',None) and not scope:
+        raise ValueError('未加载已保存的手调入口，取消启动')
+    cache=config.path(getattr(args,'translation_root',capture.LOCAL),title,scope)
     try:
         if config.engine and seed:
             if not seed.is_file():

@@ -18,6 +18,8 @@ PRESETS = {('PCSG00611','01.00'): dict(
 def options(parser, pilot=False):
     parser.add_argument('--builtin', action='store_true', help='本次忽略已保存入口')
     parser.add_argument('--saved-hook',action='store_true',help='只使用同版本的本机验证记录')
+    parser.add_argument('--manual-hook',nargs='?',const='saved',metavar='ID',
+                        help='使用启动器保存的手调入口，在线使用前在翻译设置确认原文')
     parser.add_argument('--register',choices=REGISTERS,help='临时指定取词参数，作用于所选规则的全部入口')
     parser.add_argument('--codec',choices=luna_hook.PROFILES,help='候选、验证记录或 Luna R3 预设的编码')
     parser.add_argument('--filter',dest='hook_filter',choices=sorted({f for _,f,_ in luna_hook.TRIAL}),
@@ -35,6 +37,10 @@ def options(parser, pilot=False):
 def validate(args):
     tuning = any(getattr(args,k,None) for k in ('register','codec','hook_filter'))
     saved = getattr(args,'saved_hook',False)
+    if getattr(args,'manual_hook',None) is not None:
+        if (not args.hook or not args.manual_hook or saved or tuning or args.builtin or args.hook_alt
+                or args.candidate or args.from_run or getattr(args,'blind',False)):
+            raise ValueError('--manual-hook 需要 --hook，不能与其他入口或临时参数混用')
     if (saved or tuning) and not args.hook:
         raise ValueError('手调取词需要 --hook')
     if saved and (args.builtin or args.hook_alt or args.candidate):
@@ -42,7 +48,7 @@ def validate(args):
     if tuning and (getattr(args,'save_hook',False) or getattr(args,'use_samples',False)):
         raise ValueError('手调参数不能用于自动验证保存或引用原候选样本')
     if tuning and getattr(args,'mode','offline')!='offline':
-        raise ValueError('手调取词请使用离线模式，避免把错误文本发给翻译器')
+        raise ValueError('临时试跑仅支持离线。请在启动器中保存并确认取词，再使用 --manual-hook')
     if getattr(args,'auto_layout',False):
         if args.inspect or getattr(args,'route_only',False) or getattr(args,'discover',False):
             raise ValueError('--auto-layout 需要直接取词和译文，不能同时仅观察')
@@ -147,6 +153,19 @@ def adjust(profile,args):
 def resolve(title,sfo,args):
     ver = version(sfo)
     file = path(title,ver)
+    args.hook_scope=None
+    if getattr(args,'manual_hook',None):
+        from hook_panel import saved_launch
+        _,manual=saved_launch(ROOT/'auto-layout'/title,title,ver)
+        if manual is None or args.manual_hook not in ('saved',manual.key):
+            raise ValueError('已保存的手调入口不存在或已变更，请重新打开「Hook 试跑」核对设置')
+        if getattr(args,'mode','offline')!='offline' and not manual.confirmed():
+            raise ValueError('请先在启动器的翻译设置中确认这组参数取词正确')
+        args.hook_scope=manual.key
+        args.register=manual.register
+        args.hook_alt=manual.alternate
+        print('手调取词',manual.description,flush=True)
+        return manual.wire
     if args.candidate:
         reviewed = {} if getattr(args,'use_samples',False) else None
         profile = trial(title,ver,args.from_run,args.candidate,getattr(args,'blind',False),reviewed)

@@ -312,17 +312,16 @@ class FontPanel:
         args=launch_args(self.title,self.kind)
         if self.kind in ('auto-layout','universal'):
             from translation_panel import TranslationPanel
-            flags=[]
+            manual=None
             if self.kind=='auto-layout':
-                from hook_panel import launch_options
+                from hook_panel import installed,saved_launch
                 try:
-                    flags=launch_options(self.folder,self.title)
+                    flags,manual=saved_launch(self.folder,self.title,installed(self.title))
                 except (OSError,ValueError) as exc:
                     self.message(str(exc),True)
                     return
                 args+=flags
-            offline=any(k in flags for k in ('--candidate','--register','--codec'))
-            options=TranslationPanel(self.win,self.folder,self.title,offline_only=offline).ask()
+            options=TranslationPanel(self.win,self.folder,self.title,manual=manual).ask()
             if not options:return
             args+=options
         self.log = self.folder/f'launch-{os.getpid()}.log'

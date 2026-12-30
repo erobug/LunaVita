@@ -36,8 +36,8 @@ def arguments(mode,db,endpoint,engine,timeout):
 
 
 class TranslationPanel:
-    def __init__(self,parent,folder,title,offline_only=False):
-        self.offline_only=offline_only
+    def __init__(self,parent,folder,title,manual=None):
+        self.manual=manual
         self.file=folder/'translation.json'
         self.result=None
         try:
@@ -71,7 +71,6 @@ class TranslationPanel:
         modes.pack(fill='x')
         for key,name in MODES.items():
             tk.Radiobutton(modes,text=name,value=key,variable=self.mode,command=self.refresh,
-                state='disabled' if offline_only and key!='offline' else 'normal',
                 font=(FONT,10,'bold'),fg=INK,bg=BG,activebackground=BG,cursor='hand2').pack(side='left',padx=(0,px(16)))
         self.tip=label(body,'',10,False,ACCENT)
         self.tip.pack(fill='x',pady=(px(6),px(14)))
@@ -156,7 +155,7 @@ class TranslationPanel:
         mode=self.mode.get()
         online=mode!='offline'
         self.fetch.configure(state='normal' if online and not self.fetching else 'disabled')
-        self.tip.configure(text='手调 Hook 只读本地译文。恢复自动取词后可启用 Luna。' if self.offline_only else HELP[mode])
+        self.tip.configure(text=HELP[mode])
         for field in (self.fields['db'],self.browse):
             field.configure(state='disabled' if mode=='live' else 'normal')
         for key in ('endpoint','timeout'):
@@ -165,11 +164,23 @@ class TranslationPanel:
                                   '自动保存的机翻按游戏和翻译器分开。\n沿用相同的翻译器 ID 可以离线复用。'),
                             fg='#995025' if online else '#55677c')
         self.start.configure(text=MODES[mode]+'启动')
+        if self.manual:
+            self.note.configure(text='手调 Hook 使用独立缓存，按游戏版本、入口参数和翻译器区分。\n'+
+                                ('所选翻译器可能将游戏原文发送给外部服务。' if online else
+                                 '沿用相同的取词参数和翻译器 ID 可以离线复用。'))
 
     def submit(self):
         settings={k:v.get().strip() for k,v in self.vars.items()}
         try:
             args=arguments(self.mode.get(),**settings)
+            if self.manual and self.mode.get()!='offline' and not self.manual.confirmed():
+                if not messagebox.askyesno('确认手调 Hook 原文',
+                        self.manual.description+'\n\n请先核对连续几句对白，确认没有乱码、文件名或上一句残留。'
+                        '\n所选翻译器可能把原文发送到外部服务并产生费用。'
+                        '\n\n已确认取词正确，允许使用这组参数在线翻译吗？',
+                        default='no',parent=self.win):
+                    return
+                self.manual.confirm()
             # Remember the local paths, never silently enable HTTP on next launch.
             fonts.write_setting(self.file,json.dumps(settings,ensure_ascii=False,indent=2))
         except (ValueError,OSError) as exc:

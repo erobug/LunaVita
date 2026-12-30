@@ -26,6 +26,19 @@ Universal 在 Windows 便携版 Vita3K 中可选直接取词、GXM 字形或画�
 - 直接取词的本地命中无需等待。缺译等 80 ms 合并快速变化的事件，一个后台线程处理一个请求，另保留最新待译句。已发出的旧请求可能占用一个超时周期。可用 `--timeout-luna 8` 调整 HTTP 超时秒数。失败时保留原文，不重复请求同一个停留画面。新的对白可继续发起请求。快速跳过不会逐句建库。
 - 等待期间保留日文，自动定位可以提前观察逐字动画。到达的译文按当前事件和文本核对，过期结果只用于缓存。若同页历史明确包含该段，还需渲染器复核字形及位置才可补回。无效响应、空译文、原样返回和超出单段 96 字上限的结果均不写库。此功能用于 Universal 外挂，QR 原生会话继续使用[启动前补译](../translator/docs/RUNTIME.md)。
 
+### 手调入口的在线翻译
+
+1. 在「外挂 · 自动定位」打开「[Hook 试跑](DISCOVERY.md#在启动器里试跑)」。试跑只观察原文。连续核对几句后，关闭游戏并点击「保存用于启动」。
+2. 返回主窗口，点「保存并启动游戏」，选择混合或纯实时翻译。首次使用这组参数在线启动时需要确认。若看到文件名、乱码、预读文本或上一句残留，请取消并重新试跑。确认不会将该入口标记为 VitaPilot 验证通过，也不会让下次启动自动联网。
+3. 程序按游戏 ID 和版本记住最近确认的一组参数。切换到不同入口、寄存器、编码或过滤方式时会重新核对。手调缓存位于 `local/translations/<游戏ID>/manual/<参数标识>/`，按版本、有效取词参数和翻译器区分。离线可复用这组缓存。混合模式仍优先查指定的原库，不改写原库。恢复自动选择后使用常规缓存。
+
+命令行示例使用先前在启动器保存并确认的手调入口或盲排候选，端口和引擎按实际设置替换。临时试跑参数、其他入口参数与 `--manual-hook` 不能同时使用。未修改的内置规则和已验证入口继续使用原来的命令。
+
+~~~powershell
+.\Run-Universal-Hook.cmd PCSG00611 --auto-layout --manual-hook --mode live --endpoint http://127.0.0.1:12345/api/translate --engine ENGINE_ID
+.\Run-Universal-Hook.cmd PCSG00611 --auto-layout --manual-hook --mode offline --engine ENGINE_ID
+~~~
+
 ## 快速开始
 
 按照 [README 的编译说明](../README.md#编译与验证)准备相邻 Vita3K 的固定版本、Release 对象树、Python 和 Pillow。在 Visual Studio x64 开发者命令行执行 `python -B build_capture.py --universal`。需要带 C++/WinRT 头文件的 Windows SDK 和本机日语 OCR 语言包。程序输出到 `local/bin/Vita3K-Universal.exe` 和 `local/bin/LunaVita-OCR.exe`。

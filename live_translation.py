@@ -54,12 +54,17 @@ class Config:
             raise ValueError('观察、探测和候选试跑不会调用翻译服务，请使用离线模式')
         return config
 
-    def path(self,base,title):
+    def path(self,base,title,hook_scope=None):
         if not re.fullmatch('[A-Z]{4}[0-9]{5}',title):
             raise ValueError('无效游戏 ID')
         # Engine IDs can be case sensitive even on a case insensitive filesystem.
         name='default' if not self.engine else 'engine-'+hashlib.sha256(self.engine.encode()).hexdigest()[:16]
-        return base/'translations'/title/(name+'.sqlite')
+        folder=base/'translations'/title
+        if hook_scope is not None:
+            if not re.fullmatch('[0-9a-f]{24}',hook_scope):
+                raise ValueError('无效手调取词缓存标识')
+            folder=folder/'manual'/hook_scope
+        return folder/(name+'.sqlite')
 
 
 def caption(text):

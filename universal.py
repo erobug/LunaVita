@@ -108,8 +108,7 @@ def database(title):
 
 def prepare(title,exe,folder,args):
     """Initialize one locked portable session, using the specified working directory."""
-    alternate=getattr(args,'hook_alt',False)
-    if alternate and (title!=luna_hook.KENKA or not args.hook):
+    if getattr(args,'hook_alt',False) and (title!=luna_hook.KENKA or not args.hook):
         raise ValueError('--hook-alt 仅供 PCSG00829 --hook 测试第二入口')
     check_portable(title,exe)
     check_app(UX/'app'/title,title)
@@ -141,7 +140,7 @@ def prepare(title,exe,folder,args):
     env.pop('LUNAVITA_HIDE_GLYPHS',None)
     env.pop('LUNAVITA_PAIRED_PAGES',None)
     env.pop('LUNAVITA_AUTO_LAYOUT',None)
-    if alternate:
+    if getattr(args,'hook_alt',False):
         env['LUNAVITA_HOOK_ALT']='1'
     if args.hook:
         env['LUNAVITA_HOOK']=title
