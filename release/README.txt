@@ -1,4 +1,4 @@
-LunaVita  |  Windows x64  |  0.1.0-preview.2
+LunaVita  |  Windows x64  |  0.1.0-preview.3
 
 已经能用原版 Vita3K 玩游戏？退出原版后，双击 LunaVita.cmd 即可。
 首次使用请完整解压到新的可写目录，保留 app 文件夹，不要覆盖旧版。

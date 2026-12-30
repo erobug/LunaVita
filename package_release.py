@@ -125,7 +125,7 @@ Discord Game SDK: https://discord.com/developers/docs/game-sdk/sdk-starter-guide
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--crt', type=Path, required=True, help='x64 Microsoft.VC*.CRT directory')
-    parser.add_argument('--version', default='0.1.0-preview.2')
+    parser.add_argument('--version', default='0.1.0-preview.3')
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Requires x64 Windows Python')

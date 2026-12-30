@@ -468,14 +468,13 @@ def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overl
                     try:
                         src,zh=reader.recognize(block)
                     except (OSError,RuntimeError) as error:
-                        print(f'日语 OCR 不可用，仅高亮候选区域。{error}',file=sys.stderr)
+                        print(f'日语 OCR 不可用，停止识别。{error}',file=sys.stderr)
                         reader=None
                         if client:
                             client.select()
                             client.close()
                             client=None
-                        inspect=True
-                        reply=block,''
+                        # Only explicit --inspect may have queued a green preview.
                         continue
                     eligible=not inspect and (not hook or block.channel=='text1' or
                                                (overlay and block.channel not in ('text2','choice')))
@@ -579,13 +578,16 @@ def setup_reader(title,folder,env,args):
     index=Index(mapping)
     for tier in (manual,machine,cached):
         index.fallback(tier)
-    inspect=args.inspect or not (index.exact or config.endpoint)
+    # Empty non-Hook replies draw the green diagnostic rectangle, independently
+    # of the F8 cover. An empty library must not enable that diagnostic.
+    no_source=not (index.exact or config.endpoint)
+    inspect=args.inspect
     auto=getattr(args,'auto_layout',False)
-    if auto and inspect:
+    if auto and (inspect or no_source):
         raise ValueError('--auto-layout 需要可用的本地译文或显式启用 Luna 服务')
     if args.hook:
         generic=getattr(args,'hook_overlay',False)
-        inspect=inspect or (not generic and (title!=luna_hook.ANGELIQUE or 'LUNAVITA_TRIAL' in env))
+        inspect=inspect or no_source or (not generic and (title!=luna_hook.ANGELIQUE or 'LUNAVITA_TRIAL' in env))
         if inspect:
             env['LUNAVITA_OBSERVE']='1'
         elif generic:
@@ -605,6 +607,8 @@ def setup_reader(title,folder,env,args):
             luna_hook.initial_cover(folder)
         print('LunaHook 直接取词，不启动 OCR。' + ('仅在控制台观察。' if inspect else
               'F8 可调字体与位置偏移。' if auto else '正文命中时显示，F8 调整随字幕遮罩。'))
+    elif no_source and not inspect:
+        print('没有可用译文，仅记录识别结果。使用 --inspect 可高亮识别区域。')
     elif args.screen:
         print('画面识别模式，F8 调整遮罩范围。' + ('观察模式，仅高亮。' if inspect else '命中时请开启随字幕遮罩。'))
     elif inspect:
@@ -629,9 +633,10 @@ def run(title,folder,env,args):
             if ocr:
                 ocr.recognize(Image.new('L',(96,48),255))
         except (OSError,RuntimeError) as error:
-            print(f'日语 OCR 不可用，仅高亮候选区域。{error}',file=sys.stderr)
+            print(f'日语 OCR 不可用，停止识别。{error}',file=sys.stderr)
+            if reader.client:
+                reader.client.close()
             reader=None
-            inspect=True
         watch(folder,reader,inspect,lambda: child.poll() is None,args.region-1,args.hook,overlay=bool(env.get("LUNAVITA_HOOK_OVERLAY")),
               hide=bool(env.get("LUNAVITA_HIDE_GLYPHS")),paired=bool(env.get("LUNAVITA_PAIRED_PAGES")))
     except (OSError,RuntimeError,ValueError) as error:

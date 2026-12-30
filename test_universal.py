@@ -2,11 +2,13 @@
 from pathlib import Path
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from PIL import Image
 
 import subtitle_controls
+import universal_match as match
 from universal import Draw, read_frame
 from universal_match import Index, Recognizer, blocks, position, respond, watch, decode_candidates
 
@@ -23,6 +25,48 @@ def quad(slot,x,y,ink,w=22,h=22,screen=None):
 
 
 class UniversalTests(unittest.TestCase):
+    def screen_session(self, *, inspect=False, screen=True):
+        folder=Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder/'settings.txt').write_text('default 24 1 0 0 0\ncover-v1 0 1450552 206 399 642 116\n')
+        (folder/'frame.bin').write_bytes(struct.pack('<6I',23,0xffffffff,206,399,642,116)
+                                         +bytes([240,20])*(642*116//2))
+        args=SimpleNamespace(db=None,hook=False,inspect=inspect,screen=screen,
+                             translation_root=folder,region=1)
+        self.enterContext(patch.object(match,'database',return_value=None))
+        self.enterContext(patch.object(match,'selection',return_value=None))
+        return folder,args
+
+    def test_no_library_never_requests_green_highlight(self):
+        for screen in (True,False):
+            folder,args=self.screen_session(screen=screen)
+            if not screen:
+                draws=[quad(0,10,20,1),quad(1,32,20,2)]
+                self.enterContext(patch.object(match,'read_frame',return_value=(23,draws)))
+            reader,inspect=match.setup_reader('PCSG01183',folder,{},args)
+            reader.ocr=Mock()
+            reader.ocr.recognize.return_value='花鳥'
+            watch(folder,reader,inspect,Mock(side_effect=[True,True,False]))
+            reader.ocr.recognize.assert_called()
+            self.assertFalse((folder/'reply.txt').exists())
+
+    def test_explicit_screen_inspection_keeps_green_highlight(self):
+        folder,args=self.screen_session(inspect=True)
+        reader,inspect=match.setup_reader('PCSG01183',folder,{},args)
+        reader.ocr=Mock()
+        reader.ocr.recognize.return_value='花鳥'
+        watch(folder,reader,inspect,Mock(side_effect=[True,False]))
+        self.assertEqual((folder/'reply.txt').read_text(),'23 1 1 206 399 642 116 0 0')
+
+    @patch('universal_match.subprocess.Popen')
+    @patch('universal_match.JapaneseOCR')
+    def test_ocr_failure_does_not_enable_diagnostics(self,ocr,child):
+        folder,args=self.screen_session()
+        for calls in ([RuntimeError('startup')],['',RuntimeError('mid-game')]):
+            ocr.return_value.recognize.side_effect=calls
+            child.return_value.poll.side_effect=[None,None,0]
+            match.run('PCSG01183',folder,{},args)
+            self.assertFalse((folder/'reply.txt').exists())
+
     def test_screen_ellipsis_preserves_ambiguity(self):
         idx=Index({'おはよう…':'早啊', '鳥…鳥':'鸟'})
         from universal_match import screen_key

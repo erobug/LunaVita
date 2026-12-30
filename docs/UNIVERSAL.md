@@ -44,7 +44,7 @@ Universal 在 Windows 便携版 Vita3K 中可选直接取词、GXM 字形或画�
 按照 [编译说明](DEVELOPMENT.md#编译与验证)准备相邻 Vita3K 的固定版本、Release 对象树、Python 和 Pillow。在 Visual Studio x64 开发者命令行执行 `python -B build_capture.py --universal`。需要带 C++/WinRT 头文件的 Windows SDK 和本机日语 OCR 语言包。程序输出到 `local/bin/Vita3K-Universal.exe` 和 `local/bin/LunaVita-OCR.exe`。
 
 1. 运行 [Run-Universal-Inspect.cmd](../Run-Universal-Inspect.cmd)，选择游戏并进入对白。绿色框显示按字数排序的候选区域，原日文照常显示。切回控制台按 1 至 9 可切换区域。控制台会输出坐标、识别文本和可用译文。
-2. 将译文库的绝对路径写入 `local/<游戏ID>.db.txt`，或用 `--db` 指定。读取 SQLite 的 `artificialtrans.source` 和 `machineTrans` 中的 `rengong`。兼容本机 Alice 的 `local/alice-db.txt` 和 `local/mpk/<游戏ID>/captured.sqlite`。普通离线模式在没有本地译文时自动进入观察模式。
+2. 将译文库的绝对路径写入 `local/<游戏ID>.db.txt`，或用 `--db` 指定。读取 SQLite 的 `artificialtrans.source` 和 `machineTrans` 中的 `rengong`。兼容本机 Alice 的 `local/alice-db.txt` 和 `local/mpk/<游戏ID>/captured.sqlite`。普通离线模式在没有本地译文时只记录识别结果。仅显式传入 `--inspect` 才高亮候选。
 3. 关闭观察实例，运行 [Run-Universal.cmd](../Run-Universal.cmd)。默认选择字数最多的一组。使用 `--region 2` 可指定第二组，编号随画面内容排序，不会锁定坐标。当前编号不存在时不替换。
 4. 在游戏中按 F8，拖动字幕或用方向键调位置，用滚轮调整字号，点击字体两侧的按钮切换。全屏独白与角色对白按原文起点所在的上下半屏分别保存偏移。可用 `--font` 指定本地自选字体。
 5. 在 F8 点「字体效果与自选」，选择本机文件或粘贴路径，调节描边、阴影和外发光。点色块选色或从游戏画面取色。按 Ctrl+S 保存并刷新当前字幕，保留原有的遮罩、等待时间和位置。自动定位与手动模式的设置独立。详见[独立字体窗口](GUIDE.md#独立字体窗口)。
@@ -179,7 +179,9 @@ build\universal\test_cover.exe
 
 ## 画面识别兜底
 
-如果已经看到完整日文对白，普通观察模式却一直没有候选框，可以改用 [Run-Universal-Screen.cmd](../Run-Universal-Screen.cmd)。该入口单独启用 `--screen`，复用 F8 的遮罩范围。先在对白页选择「取色」和「随字幕」，框住正文，尽量避开头像、姓名、动画和翻页符号，再保存。离线无译文时会高亮选区并把识别文本输出到控制台。
+如果已经看到完整日文对白，普通观察模式却一直没有候选框，可以改用 [Run-Universal-Screen.cmd](../Run-Universal-Screen.cmd)。该入口单独启用 `--screen`，复用 F8 的遮罩范围。先在对白页选择「取色」和「随字幕」，框住正文，尽量避开头像、姓名、动画和翻页符号，再保存。离线无译文时仍会把识别文本输出到控制台。只有 `--inspect` 会高亮选区。
+
+PCSG01183 日版 01.00 开场用 VitaPilot 无按键复测。F8 遮罩关、无译文库、等待 110 毫秒时，旧版两次发送绿色区域预览。修复后同一选区正常采样，普通启动未发送预览，显式 `--inspect` 仍有两次。仅验证开场。
 
 ~~~powershell
 .\Run-Universal-Screen.cmd PCSG00696 --inspect
