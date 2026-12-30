@@ -1,5 +1,7 @@
 # 在 Windows 上构建 LunaVita
 
+新版 Universal 请先看[官方上游主包与 v6 兼容包](UPSTREAM.md)。下面保留 preview.6 基底和引擎特化程序的构建步骤。
+
 本页按首次配置一套独立便携环境的顺序编写。所有命令在 **x64 版 Visual Studio 开发者 PowerShell** 的 `LunaVita` 根目录运行。示例构建 Universal，其他入口替换最后的构建参数即可。
 
 ## 1. 工具与目录
@@ -91,7 +93,7 @@ python -B build_capture.py --universal
 ~~~powershell
 $crt = Get-ChildItem "$env:VSINSTALLDIR\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
     Sort-Object FullName -Descending | Select-Object -First 1
-python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.6
+python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.6 --universal-base pr1-own
 ~~~
 
 [打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。

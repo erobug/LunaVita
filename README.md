@@ -5,6 +5,10 @@
 
 **让中文字幕出现在 Vita 游戏原来的对白框里。** LunaVita 基于 Windows 版 Vita3K，支持本地译文库，也能在游玩时调用 [LunaTranslator](https://github.com/erobug/LunaTranslator) 补译。
 
+**[下载 Windows x64 测试版](https://github.com/erobug/LunaVita/releases/tag/v0.1.0-preview.7)** · [首次使用](docs/GUIDE.md#准备环境) · [反馈游戏兼容性](https://github.com/erobug/LunaVita/issues/new?template=compatibility.md)
+
+通常先选 `official` 包。《下天の華》PCSG00921 本篇请选 `v6` 包和 Hook 纯色遮罩。两个包分开解压，运行前请备份存档。欢迎反馈成功配置和失败案例，尤其是原版 Vita3K 搭配 LunaTranslator 能取词的游戏。
+
 ## 和普通 Vita3K 接 LunaTranslator 有什么区别？
 
 常见的用法是让 LunaHook 从模拟器里读出一句日文，交给 LunaTranslator 翻译，再用翻译窗口显示。LunaVita 还会在模拟器绘制这一帧时找出**哪一组字对应刚才那句话**。匹配成功后，可以只隐藏日文正文，把中文画在原位，保留姓名牌、半透明底框和翻页图标。
@@ -75,7 +79,7 @@ PCSG00829 使用 Hook 取词，实色矩形盖住原字，再在上面写中文�
 
 ## 哪些能力可以跨游戏复用？
 
-**以前用 LunaTranslator 直接 Hook 过 Vita3K？** 先在「Hook 试跑」里找[同一条 Luna 登记入口](docs/GUIDE.md#优先试-luna-登记入口)。preview.6 收录对应版本表中的 189 个游戏 ID。登记数只说明有规则可试，实际表现请看[测试范围与差异](docs/DISCOVERY.md#luna-登记表)。
+**以前用 LunaTranslator 直接 Hook 过 Vita3K？** 先在「Hook 试跑」里找[同一条 Luna 登记入口](docs/GUIDE.md#优先试-luna-登记入口)。当前收录对应版本表中的 189 个游戏 ID。登记数只说明有规则可试，实际表现请看[测试范围与差异](docs/DISCOVERY.md#luna-登记表)。
 
 | 通用性 | 模块 | 换一款游戏时会遇到什么 |
 |---|---|---|

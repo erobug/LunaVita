@@ -12,6 +12,7 @@ from pretranslation import Library, normalize
 
 from PIL import Image, ImageOps, ImageStat
 import luna_hook
+import luna_registry
 import hook_layout
 import live_translation as live
 from universal import EXE, JapaneseOCR, capture, database, read_frame
@@ -676,7 +677,8 @@ def setup_reader(title,folder,env,args):
 def run(title,folder,env,args):
     reader,inspect=setup_reader(title,folder,env,args)
     ocr=reader.ocr
-    child=subprocess.Popen([EXE,'--frontend','sdl','-r',title],cwd=EXE.parent,env=env)
+    cmd=[EXE,'--frontend','sdl','-r',title,*luna_registry.program_args(title,args)]
+    child=subprocess.Popen(cmd,cwd=EXE.parent,env=env)
     try:
         # Start the language engine during boot, before the first line of dialogue.
         try:

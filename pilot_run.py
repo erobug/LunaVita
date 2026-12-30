@@ -13,6 +13,7 @@ import time
 
 from launch_qr import ROOT, PORTABLE, UX, portable_lock
 import luna_hook
+import luna_registry
 import hook_profiles
 import universal
 import universal_match
@@ -419,7 +420,8 @@ def launch(args):
         LOG.replace(out/'previous.log')
     run.t0 = time.monotonic()
     with (out/'console.txt').open('wb') as console:
-        child = subprocess.Popen([EXE, '--frontend', 'sdl', '-r', args.title, '--keep-config'],
+        child = subprocess.Popen([EXE, '--frontend', 'sdl', '-r', args.title, '--keep-config',
+                                  *luna_registry.program_args(args.title,args)],
                                  cwd=EXE.parent, env=env, startupinfo=info,
                                  stdout=console, stderr=subprocess.STDOUT)
     run.pid = child.pid

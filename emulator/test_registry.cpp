@@ -18,6 +18,35 @@ int main() {
     }
     assert(!catalog::site(channel));
     constexpr uint32_t base=0x81000000;
+#ifdef _WIN32
+    _putenv_s("LUNAVITA_HOOK","PCSG00921");
+    _putenv_s("LUNAVITA_TRIAL","");
+    for (const auto &site:catalog::sites) {
+        if (site.title!="PCSG00921" || site.pc!=0x80129be0) continue;
+        auto id=std::to_string(catalog::first+(&site-&catalog::sites[0]));
+        _putenv_s("LUNAVITA_SITE",id.c_str());
+    }
+    HookMailbox relocated;
+    assert(relocated.selection);
+    assert(!relocated.lookup(0x81125be0));
+    relocated.bind(base,0x179cd4);
+    assert(relocated.lookup(0x81125be0) && !relocated.lookup(0x81126be0));
+    relocated.bind(base+4096,0x179cd4);
+    assert(!relocated.lookup(0x81125be0) && relocated.lookup(0x81126be0));
+    relocated.bind(base+4096,0x1000);
+    assert(!relocated.lookup(0x81126be0));
+    _putenv_s("LUNAVITA_SITE","");
+    _putenv_s("LUNAVITA_TRIAL","2164260864 1024 1 2164260964 3 0");
+    HookMailbox trial;
+    trial.bind(base+4096,1024);
+    assert(trial.lookup(base+4096+100) && !trial.lookup(base+100));
+    trial.bind(base+4096,1023);
+    assert(!trial.lookup(base+4096+100));
+    trial.bind(base+8192,1024);
+    assert(!trial.lookup(base+8192+100));
+    _putenv_s("LUNAVITA_TRIAL","");
+    _putenv_s("LUNAVITA_HOOK","");
+#endif
     std::array<unsigned char,2048> bytes{};
     auto copy=[&](void *dst,uint32_t p,unsigned n) {
         if (p<base || n>bytes.size() || p-base>bytes.size()-n) return false;

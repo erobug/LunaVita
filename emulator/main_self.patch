@@ -1,0 +1,7 @@
+--- a/vita3k/kernel/src/load_self.cpp
++++ b/vita3k/kernel/src/load_self.cpp
+@@ -818,3 +818,3 @@
+ #ifdef LUNAVITA_UNIVERSAL
+-        if (!seg && (self_path == "app0:eboot.bin" || self_path == "app0:/eboot.bin")) {
++        if (!seg && (flags & SCE_KERNEL_MODULE_FLAG_MAIN) && self_path.starts_with("app0:")) {
+             lunavita::hook_mailbox().bind(infos.addr, infos.size);

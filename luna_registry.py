@@ -12,6 +12,21 @@ READERS={'0','ReadU16TextAndLenDW','TPCSG00903','PCSG01046','PCSG01235','PCSG009
          f'TGlyphLog_{mode}<{i}>' for i in range(5) for mode in ('char','page')}
 ENCODINGS={932:'cp932',8:'utf-8',16:'utf-16le',32:'utf-32le'}
 
+# The collection's eboot only selects a game. Never read an executable path
+# from a saved preference or the translation database.
+MAIN_PROGRAMS={
+    ('PCSG00921',0x80129BE0): ('下天の華 本篇','Geten_Vita_Release.self'),
+    ('PCSG00921',0x8014C56C): ('夢灯り','GetenPK_Vita_Release.self'),
+}
+
+
+def program_args(title,args):
+    site=getattr(args,'catalog_site',None)
+    if not site or site.title!=title or getattr(args,'app_version',None)!='01.00':
+        return []
+    program=MAIN_PROGRAMS.get((title,site.pc))
+    return ['--self',program[1]] if program else []
+
 
 @dataclass(frozen=True)
 class Site:
@@ -39,7 +54,9 @@ class Site:
     def label(self):
         reg=1 if self.reader=='PCSG00912' else self.register
         pad=f'+{self.padding}' if self.padding else ''
-        return f'Luna 登记  ·  {self.pc:#010x}  R{reg}{pad}  {self.codec}  ·  {self.version or "版本未注"}'
+        program=MAIN_PROGRAMS.get((self.title,self.pc))
+        label=f'Luna 登记  ·  {program[0]}' if program else 'Luna 登记'
+        return f'{label}  ·  {self.pc:#010x}  R{reg}{pad}  {self.codec}  ·  {self.version or "版本未注"}'
 
     @property
     def available(self):

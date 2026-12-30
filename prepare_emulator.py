@@ -80,11 +80,12 @@ def main():
         target = DEST/'vita3k/modules'/module/(module+'.cpp')
         if target.resolve() != target:
             raise RuntimeError(f'Redirected module: {target}')
-    for name in ('capture', 'ocr', 'menu', 'subtitles', 'uniform', 'native_style', 'hook', 'discover', 'registry', 'glyphs', 'page'):
+    for name in ('capture', 'ocr', 'menu', 'subtitles', 'uniform', 'native_style', 'hook', 'discover', 'main_self', 'registry', 'glyphs', 'page'):
         patch = ['git', 'apply', '--directory=build/Vita3K', 'emulator/'+name+'.patch']
         # registry extends the body introduced by hook. On a repeated build
         # the original hook hunk no longer matches in reverse.
-        if name=='hook' and not subprocess.run(patch[:-1]+['emulator/registry.patch','--reverse','--check'],
+        followup = {'hook':'registry', 'discover':'main_self'}.get(name)
+        if followup and not subprocess.run(patch[:-1]+[f'emulator/{followup}.patch','--reverse','--check'],
                                               cwd=ROOT,stderr=subprocess.DEVNULL).returncode:
             continue
         if subprocess.run(patch + ['--reverse', '--check'], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:

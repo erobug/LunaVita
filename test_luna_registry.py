@@ -16,6 +16,19 @@ from test_luna_hook import packet,sfo
 
 
 class Catalogue(unittest.TestCase):
+    def test_collection_entry(self):
+        title='PCSG00921'
+        args=SimpleNamespace(app_version='01.00')
+        self.assertEqual(registry.program_args(title,args),[])
+        for address,program in [(0x80129BE0,'Geten_Vita_Release.self'),
+                                (0x8014C56C,'GetenPK_Vita_Release.self')]:
+            args.catalog_site=next(s for s in registry.entries(title,'01.00') if s.pc==address)
+            self.assertEqual(registry.program_args(title,args),['--self',program])
+            self.assertEqual(registry.program_args('PCSG00611',args),[])
+            args.app_version='01.01'
+            self.assertEqual(registry.program_args(title,args),[])
+            args.app_version='01.00'
+
     def test_coverage(self):
         sites=list(registry.SITES.values())
         self.assertEqual(len(sites),330)

@@ -49,6 +49,10 @@ def estimate(frames):
 
 
 def previous(title,version):
+    # The opening bracket stays fixed between pages. Frame differences
+    # miss it and would place the left edge inside the first glyph.
+    if (title,version)==('PCSG00921','01.00'):
+        return (0x090f20,209,388,598,106),'预设'
     for run in sorted((ROOT/'pilot/runs').glob(title+'-*'),reverse=True):
         if not (run/'route.json').is_file() or run.resolve()!=run:
             continue

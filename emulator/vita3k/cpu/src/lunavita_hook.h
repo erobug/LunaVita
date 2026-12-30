@@ -13,7 +13,7 @@
 
 namespace lunavita {
 // Source of title/PC/argument observations: erobug/LunaTranslator 0266c84,
-// LunaHook/emulators/vita3k_1.cpp. Only the pinned Vita3K layout is supported.
+// LunaHook/emulators/vita3k_1.cpp. Normalize the loaded main segment before lookup.
 inline bool guest_entry(bool thumb, uint32_t op) {
     // Common PUSH/STMDB prologues saving LR. The first Thumb halfword is low.
     if (!thumb) return (op & 0xffff4000u) == 0xe92d4000u;
@@ -157,20 +157,31 @@ public:
             return {s->title,s->pc+0xffc000u,s->reader=="PCSG00912"?1u:s->reg,Channel(selection)};
         return {};
     }();
-    std::atomic<bool> bound{false};
+    // Newer Vita3K may add a guard page before a relocatable main
+    // segment. Keep the actual range together, including on game restart.
+    std::atomic<uint64_t> segment{0};
     void bind(uint32_t addr,uint32_t bytes) {
-        if (selection) {
-            bound.store(bytes>=4 && selected.pc>=addr && selected.pc-addr<=bytes-4);
-            return;
-        }
-        bound.store(trial.valid && addr==trial.base && bytes==trial.size);
+        segment.store(addr && bytes>=4 && bytes<=UINT32_MAX-addr
+                      ? (uint64_t(addr)<<32)|bytes : 0);
     }
     const HookRule *lookup(uint32_t pc) const {
-        if (selection) return bound.load() && selected.pc==pc ? &selected : nullptr;
-        if (!trial.valid) return find_rule(title,pc);
-        if (bound.load()) for (unsigned i=0;i<trial.count;++i)
-            if (trial.sites[i].pc==pc) return &trial.sites[i];
-        return nullptr;
+        const auto span=segment.load();
+        const uint32_t base=uint32_t(span>>32), size=uint32_t(span);
+        if (!span || pc<base || pc-base>size-4) return nullptr;
+        const uint32_t offset=pc-base;
+        if (trial.valid && !selection) {
+            // A saved candidate is only portable across the known page shift.
+            if (size!=trial.size || (base!=trial.base &&
+                !((base==0x81001000u && trial.base==0x81000000u) ||
+                  (base==0x81000000u && trial.base==0x81001000u)))) return nullptr;
+            for (unsigned i=0;i<trial.count;++i)
+                if (trial.sites[i].pc-trial.base==offset) return &trial.sites[i];
+            return nullptr;
+        }
+        if (offset>UINT32_MAX-0x81000000u) return nullptr;
+        const auto canonical=0x81000000u+offset;
+        if (selection) return selected.pc==canonical ? &selected : nullptr;
+        return find_rule(title,canonical);
     }
     const bool alternate=std::getenv("LUNAVITA_HOOK_ALT")!=nullptr;
     const std::string_view title=[this]() -> std::string_view {

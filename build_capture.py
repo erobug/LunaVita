@@ -1,5 +1,7 @@
-"""Optional MSVC incremental build from an existing pr1-own Release object tree."""
+"""MSVC incremental build from an upstream, v6 or legacy pr1-own Release tree."""
+import os
 import subprocess
+from pathlib import Path
 import sys
 from prepare_emulator import ROOT, DEST, REV, git, main
 
@@ -23,16 +25,27 @@ if mpk:
     sys.argv.remove('--mpk')
 if menu:
     sys.argv.remove('--menu')
-main()
-source = ROOT.parent/'Vita3K'
-if git(source, 'rev-parse', 'HEAD') != REV:
-    raise RuntimeError('The incremental build requires the pinned Vita3K version')
-build = source/'build/pr1-own'
+v6 = '--v6' in sys.argv
+isolated = v6 or '--upstream' in sys.argv
+if isolated:
+    if not universal or len(sys.argv)!=2 or menu or qr_subtitles or mpk:
+        sys.exit('Select one base with --universal and optional --pilot')
+    from build_base import base_paths, prepare
+    home, source, build, DEST, REV = base_paths(v6)
+    prepare(v6)
+else:
+    main()
+    source = ROOT.parent/'Vita3K'
+    if git(source, 'rev-parse', 'HEAD') != REV:
+        raise RuntimeError('The incremental build requires the pinned Vita3K version')
+    build = source/'build/pr1-own'
 out = ROOT/('build/subtitles' if subtitles else 'build/mpk' if mpk else 'build/menu' if menu else 'build/capture')
 if qr_subtitles:
     out = ROOT/'build/qr-subtitles'
 if universal:
     out = ROOT/('build/pilot' if pilot else 'build/universal')
+    if isolated:
+        out = build.parent/out.name
 out.mkdir(exist_ok=True)
 commands = subprocess.check_output(['ninja', '-f', 'build-Release.ninja', '-t', 'commands', 'Vita3K.exe'],
                                    cwd=build, encoding='utf8').splitlines()
@@ -45,11 +58,17 @@ if pilot:
     spec = importlib.util.spec_from_file_location('pilot_bridge_build', script)
     bridge = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge)
-    if bridge.REV != REV or bridge.BUILD.resolve() != build.resolve():
+    if isolated:
+        # The bridge reads sources with git show. Match its input names only,
+        # keeping all actual compiler flags and libraries on the selected tree.
+        bridge.REV, bridge.BUILD = REV, build
+        bridge.SRC = Path(os.environ.get('LUNAVITA_VITA_SOURCE',bridge.SRC)).resolve()
+        bridge_commands = [c.replace(' -c '+str(source), ' -c '+str(bridge.SRC)) for c in commands]
+    elif bridge.REV != REV or bridge.BUILD.resolve() != build.resolve():
         raise RuntimeError('VitaPilot and LunaVita need the same Vita3K revision and object tree')
     bridge.OUT = out
     for unit in ('app/src/app_init.cpp', 'ctrl/src/ctrl.cpp'):
-        objects.append(bridge.compile_unit(commands, 'vita3k/'+unit))
+        objects.append(bridge.compile_unit(bridge_commands if isolated else commands, 'vita3k/'+unit))
 paths = ['sdl-frontend/src/session.cpp', 'renderer/src/renderer.cpp', 'io/src/io.cpp'] if menu else [
     'renderer/src/lunavita_ocr.cpp', 'renderer/src/batch.cpp', 'io/src/io.cpp',
     *(f'modules/{m}/{m}.cpp' for m in ('SceLibc', 'SceLibKernel', 'ScePgf'))]
@@ -60,7 +79,7 @@ if universal:
     paths.remove('io/src/io.cpp')  # Do not link the virtual translation sessions.
     paths.append('renderer/src/batch.cpp')  # Optional OCR of the game framebuffer.
     paths.append('cpu/src/dynarmic_cpu.cpp')  # Opt-in guest text events.
-    paths.append('kernel/src/load_self.cpp')  # Bind candidates to eboot segment 0.
+    paths.append('kernel/src/load_self.cpp')  # Bind to segment 0 of the main program.
 for path in paths:
     src = DEST/'vita3k'/path
     old = source/'vita3k'/path.replace('lunavita_ocr.cpp', 'batch.cpp')
@@ -72,7 +91,7 @@ for path in paths:
         # Only an explicit, offline search sets LUNAVITA_DISCOVER at runtime.
         if path.startswith(('cpu/', 'kernel/')):
             opts += ' /DLUNAVITA_DISCOVER'
-        if path.startswith('cpu/'):
+        if isolated or path.startswith('cpu/'):
             opts += f' /I"{old.parent}"'
     rsp = obj.with_suffix('.rsp')
     rsp.write_text(opts+f' /I"{source}/external/miniz" /Fo"{obj}" /c "{src}"', encoding='utf8')
@@ -103,7 +122,7 @@ if universal:
 subprocess.run(['link.exe', '/nologo', '@'+str(rsp), '/out:'+str(exe), '/implib:'+str(out/'capture.lib'),
                 '/machine:x64', '/INCREMENTAL:NO', '/subsystem:windows', '/LTCG', '/MANIFEST:EMBED',
                 '/MANIFESTINPUT:'+str(DEST/'vita3k/Windows.manifest')], cwd=build, check=True)
-if universal:
+if universal and not isolated:
     from launch_qr import portable_lock
     with portable_lock():
         for binary in (exe, out/'LunaVita-OCR.exe'):

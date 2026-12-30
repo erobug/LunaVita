@@ -14,7 +14,7 @@
 **已有原版 Vita3K 和游戏，可以直接从第 2 步开始。** 从 `0.1.0-preview.2` 起，Windows x64 编译包只负责启动和翻译。它自带运行翻译所需的 Vita3K 程序、Python、Qt 和 Pillow，直接使用所选游戏库的固件、游戏、许可及存档。
 
 1. **先在[原版 Vita3K](https://vita3k.org/) 配好游戏。** 按初始向导安装自己取得的 Vita 固件和字体包，创建用户。在文件菜单中按持有的格式安装游戏和许可。用原版确认日版游戏能进入对白，记下游戏 ID 和版本。后续安装、更新和管理游戏也在原版完成。
-2. **完全退出原版。** 将 `LunaVita-0.1.0-preview.6-windows-x64.zip` 完整解压到新的可写目录，例如 `D:\Games\LunaVita`。不要覆盖原版或旧预览包。GitHub 的 `Source code (zip)` 和绿色 Code 按钮下载的是源码。有校验文件时可在下载目录用 `Get-FileHash .\LunaVita-0.1.0-preview.6-windows-x64.zip -Algorithm SHA256` 核对。
+2. **完全退出原版。** 在[预发布页](https://github.com/erobug/LunaVita/releases/tag/v0.1.0-preview.7)的 Assets 中下载带 `official-windows-x64.zip` 的主包。PCSG00921 本篇请用 `v6-windows-x64.zip`，在「Hook 试跑」选「下天の華 本篇」，保存后用 Hook 纯色遮罩。完整解压到新的可写目录，例如 `D:\Games\LunaVita`。两个包请分开解压，不要覆盖原版或旧预览包。GitHub 的 `Source code (zip)` 和绿色 Code 按钮下载的是源码。可在下载目录用 `Get-FileHash .\LunaVita-0.1.0-preview.7-*-windows-x64.zip -Algorithm SHA256` 与同名 `.sha256` 文件核对。
 3. **双击 `LunaVita.cmd`。** 首次自动检查 `%APPDATA%\Vita3K\Vita3K`。对照原版核实路径、游戏数量和「存档用户」。目录不对时点「选择目录…」，按下表选择。多用户时请选自己平时玩的用户编号。
 4. **先备份存档。** 点击「打开存档目录」，将窗口显示的 `savedata` 整个复制到另一处，例如 `D:\Backups\Vita3K\00\savedata`。还没有存档时按钮会打开用户目录。备份完成后点「使用此游戏库」。以后双击 `LunaVita.cmd` 直接进入游戏选择面板。
 5. 按游戏 ID 和标题选游戏。已有规则时先[试跑原文](#首次启动)，没有规则时可直接[自动搜索 Hook](#自动搜索-hook)。**游戏库和译文库是两回事。** 选择游戏库不会自动提供中文翻译。有预翻译库时浏览选择自己的 SQLite 文件，无库时可[配置 LunaTranslator](#用-lunatranslator-边玩边翻)。只观察原文不需要翻译服务。
