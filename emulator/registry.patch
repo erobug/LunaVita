@@ -1,0 +1,39 @@
+--- a/vita3k/cpu/src/dynarmic_cpu.cpp
++++ b/vita3k/cpu/src/dynarmic_cpu.cpp
+@@ -151,7 +151,24 @@
+         event.started = std::chrono::steady_clock::now();
+         event.channel = static_cast<lunavita::Channel>(source);
+         const auto addr = uint32_t(argument);
+-        if (addr && addr <= UINT32_MAX - event.bytes.size()) {
++        if (const auto *site = lunavita::catalog::site(uint32_t(source))) {
++            auto &box = lunavita::hook_mailbox();
++            if (site->reader == "PCSG00595") {
++                uint32_t empty = 0;
++                if (addr && addr <= UINT32_MAX - 4096) box.watched.compare_exchange_strong(empty, addr);
++                return;
++            }
++            event.length = lunavita::catalog::read(*site, event, addr, [&](void *dst, uint32_t p, unsigned n) {
++                return copy_from_guest(mem, dst, p, n);
++            });
++            if (lunavita::catalog::stream(*site)) {
++                const uint32_t index = uint32_t(argument >> 32);
++                if (index > 0x1000) return;
++                box.append(event, reinterpret_cast<ArmDynarmicCallback *>(self)->cpu.thread_id,
++                    site->reader == "TPCSG00397_char" ? index + 1 : 0);
++                return;
++            }
++        } else if (addr && addr <= UINT32_MAX - event.bytes.size()) {
+             if (lunavita::wide_channel(event.channel)) {
+                 event.length = lunavita::read_wide(event, [&](char *dst, uint32_t offset) {
+                     return copy_from_guest(mem, dst, addr + offset, 2);
+@@ -181,7 +198,9 @@
+                 if ((rule->channel == lunavita::Channel::kenka && alt) ||
+                     (rule->channel == lunavita::Channel::kenka_alt && !alt)) return;
+                 auto address = ir.GetRegister(static_cast<Reg>(rule->reg));
+-                ir.CallHostFunction(&read_luna_text, ir.Imm64(reinterpret_cast<uint64_t>(this)), ir.Imm64(uint64_t(rule->channel)), ir.Pack2x32To1x64(address, ir.Imm32(0)));
++                const auto *site = lunavita::catalog::site(uint32_t(rule->channel));
++                auto index = site && site->reader == "TPCSG00397_char" ? ir.GetRegister(Reg::R1) : ir.Imm32(0);
++                ir.CallHostFunction(&read_luna_text, ir.Imm64(reinterpret_cast<uint64_t>(this)), ir.Imm64(uint64_t(rule->channel)), ir.Pack2x32To1x64(address, index));
+             }
+         }
+ #endif

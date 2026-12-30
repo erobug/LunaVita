@@ -9,6 +9,7 @@
 #include <cstring>
 #include <mutex>
 #include <string_view>
+#include "lunavita_registry.h"
 
 namespace lunavita {
 // Source of title/PC/argument observations: erobug/LunaTranslator 0266c84,
@@ -64,7 +65,7 @@ inline const HookRule *find_rule(std::string_view game, uint32_t pc) {
 
 // Channels 16..24 encode three filters per codec (CP932, UTF-8, UTF-16LE).
 // A second site uses the same table at 32..40, so Pilot can verify both.
-inline bool dynamic(Channel c) { return uint32_t(c)>=16; }
+inline bool dynamic(Channel c) { return uint32_t(c)>=16 && uint32_t(c)<catalog::first; }
 inline bool wide_channel(Channel c) {
     return c==Channel::kenka || c==Channel::kenka_alt || (dynamic(c) && uint32_t(c)%16>=6);
 }
@@ -135,6 +136,11 @@ inline bool flowers_line(const HookEvent &e) {
 class HookMailbox {
     std::mutex lock;
     HookEvent latest;
+    HookEvent pending;
+    uint32_t last_index=0;
+    int pending_thread=0;
+    bool overflow=false;
+    static constexpr auto gap=std::chrono::milliseconds(180);
 public:
     using History=std::array<HookEvent,12>;
 private:
@@ -145,11 +151,22 @@ public:
     explicit HookMailbox(bool automatic=std::getenv("LUNAVITA_AUTO_LAYOUT")!=nullptr)
         :auto_layout(automatic) {}
     const Trial trial{std::getenv("LUNAVITA_TRIAL")};
+    const uint32_t selection=catalog::select(std::getenv("LUNAVITA_HOOK"),std::getenv("LUNAVITA_SITE"));
+    const HookRule selected=[this]() -> HookRule {
+        if (const auto s=catalog::site(selection))
+            return {s->title,s->pc+0xffc000u,s->reader=="PCSG00912"?1u:s->reg,Channel(selection)};
+        return {};
+    }();
     std::atomic<bool> bound{false};
     void bind(uint32_t addr,uint32_t bytes) {
+        if (selection) {
+            bound.store(bytes>=4 && selected.pc>=addr && selected.pc-addr<=bytes-4);
+            return;
+        }
         bound.store(trial.valid && addr==trial.base && bytes==trial.size);
     }
     const HookRule *lookup(uint32_t pc) const {
+        if (selection) return bound.load() && selected.pc==pc ? &selected : nullptr;
         if (!trial.valid) return find_rule(title,pc);
         if (bound.load()) for (unsigned i=0;i<trial.count;++i)
             if (trial.sites[i].pc==pc) return &trial.sites[i];
@@ -158,15 +175,48 @@ public:
     const bool alternate=std::getenv("LUNAVITA_HOOK_ALT")!=nullptr;
     const std::string_view title=[this]() -> std::string_view {
         const auto value=std::getenv("LUNAVITA_HOOK");
+        if (std::getenv("LUNAVITA_SITE"))
+            return !std::getenv("LUNAVITA_TRIAL") ? selected.title : std::string_view{};
         if (std::getenv("LUNAVITA_TRIAL"))
             return value && trial.valid && std::strlen(value)==9 ? value : "";
         if (value) for (const auto &r:rules) if (r.title==value) return r.title;
         return {};
     }();
+    std::atomic<uint32_t> watched{0};
+    void append(const HookEvent &unit,int thread,uint32_t index) {
+        if (!unit.length || index>0x1000) return;
+        std::lock_guard guard(lock);
+        if (thread!=pending_thread || unit.started-pending.started>=gap ||
+            (index && index<=last_index)) {
+            flush_locked();
+            overflow=false;
+        }
+        pending.started=unit.started;
+        pending_thread=thread;
+        last_index=index;
+        if (overflow || pending.length+unit.length>=pending.bytes.size()) {
+            overflow=true;
+            pending.length=0;
+            return;
+        }
+        pending.channel=unit.channel;
+        std::memcpy(pending.bytes.data()+pending.length,unit.bytes.data(),unit.length);
+        pending.length+=unit.length;
+    }
     void post(HookEvent &event, int thread) {
         if ((event.channel==Channel::flowers || (dynamic(event.channel) && uint32_t(event.channel)%16==1))
             && !flowers_line(event)) return;
         std::lock_guard guard(lock);
+        if (selection && watched.load() && event.length==latest.length &&
+            !std::memcmp(event.bytes.data(),latest.bytes.data(),event.length)) return;
+        put_locked(event,thread);
+    }
+private:
+    void flush_locked() {
+        if (pending.length) put_locked(pending,pending_thread);
+        pending.length=0;
+    }
+    void put_locked(HookEvent &event,int thread) {
         event.id=latest.id+1;
         if (!event.id) ++event.id;
         // QR may issue three calls for an open quote, a player name and
@@ -191,12 +241,14 @@ public:
         if (auto_layout || event.channel==Channel::tsuki) recent[event.paragraph%recent.size()]=event;
         latest=event;
     }
+public:
     bool current(uint32_t id) {
         std::lock_guard guard(lock);
         return latest.id==id;
     }
     bool receive(HookEvent &event,History *history=nullptr) {
         std::lock_guard guard(lock);
+        if (pending.length && std::chrono::steady_clock::now()-pending.started>=gap) flush_locked();
         if (event.id==latest.id) return false;
         event=latest;
         if (history) *history=recent;

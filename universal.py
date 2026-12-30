@@ -136,6 +136,7 @@ def prepare(title,exe,folder,args):
     env.pop('LUNAVITA_OBSERVE',None)
     env.pop('LUNAVITA_HOOK_ALT',None)
     env.pop('LUNAVITA_TRIAL',None)
+    env.pop('LUNAVITA_SITE',None)
     env.pop('LUNAVITA_REGISTER',None)
     env.pop('LUNAVITA_HOOK_OVERLAY',None)
     env.pop('LUNAVITA_HIDE_GLYPHS',None)
@@ -145,7 +146,9 @@ def prepare(title,exe,folder,args):
         env['LUNAVITA_HOOK_ALT']='1'
     if args.hook:
         env['LUNAVITA_HOOK']=title
-        if trial:
+        if getattr(args,'catalog_site',None):
+            env['LUNAVITA_SITE']=str(args.catalog_site.channel)
+        elif trial:
             env['LUNAVITA_TRIAL']=trial
         elif args.register:
             env['LUNAVITA_REGISTER']=args.register[1]

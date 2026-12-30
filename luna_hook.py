@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 import struct
 import unicodedata
+import luna_registry
 
 ANGELIQUE = 'PCSG00696'
 QR = frozenset(('PCSG00614', 'PCSG00619', 'PCSG00481', 'PCSG00526', 'PCSG00561', 'PCSG00580'))
@@ -26,6 +27,11 @@ TRIAL = [(codec, label, channel) for codec, profiles in PROFILES.items()
 for slot in (1, 2):
     for i, (codec, label, _) in enumerate(TRIAL):
         CHANNELS[16*slot+i] = f'trial{slot}/{codec}/{label}'
+
+
+for site in luna_registry.SITES.values():
+    if site.available:
+        CHANNELS[site.channel]=site.key
 
 
 def flowers_text(text):
@@ -108,14 +114,17 @@ def decode_event(data):
     if not (seq and tag == TAG and channel in CHANNELS and length < 1024
             and len(data) >= end and 32 <= w <= 960-x and 24 <= h <= 544-y):
         raise ValueError('Invalid Hook event')
-    try:
+    def decode(raw):
+        if channel in luna_registry.SITES:
+            return filter_text(luna_registry.decode(luna_registry.SITES[channel],raw),0)
         codec = {4:'utf8', 6:'utf-16le', 7:'utf-16le'}.get(channel, 'cp932')
         if channel >= 16:
             codec = TRIAL[channel % 16][0]
-        text = data[HEADER.size:end].decode(codec)
-    except UnicodeDecodeError:
-        text = ''
-    text = filter_text(text, TRIAL[channel % 16][2] if channel >= 16 else channel)
+        try:
+            return filter_text(raw.decode(codec),TRIAL[channel%16][2] if channel>=16 else channel)
+        except UnicodeDecodeError:
+            return ''
+    text=decode(data[HEADER.size:end])
     prior=[]
     automatic=data[end:end+4]==b'AUTO'
     if automatic:
@@ -127,10 +136,7 @@ def decode_event(data):
         end+=4
         if not 0<n<1024 or end+n>len(data):
             raise ValueError('Invalid paragraph size')
-        try:
-            prior.append(filter_text(data[end:end+n].decode(codec),TRIAL[channel%16][2] if channel>=16 else channel))
-        except UnicodeDecodeError:
-            prior.append('')
+        prior.append(decode(data[end:end+n]))
         end+=n
     return seq, HookLine((x, y, w, h), CHANNELS[channel], text,prior=tuple(prior),automatic=automatic)
 

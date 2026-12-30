@@ -359,8 +359,8 @@ class FontPanel:
                 try:
                     ver=installed(self.title)
                     flags,manual=saved_launch(fonts.LOCAL/'auto-layout'/self.title,self.title,ver)
-                    if not flags and not sources(self.title,ver)[0]:
-                        self.message('没有可自动加载的 Hook。请先搜索并保存入口，或切换到手动 / OCR。')
+                    if not flags and not any(not src.catalog_site for src in sources(self.title,ver)[0]):
+                        self.message('请先试跑并保存 Luna 登记入口或搜索候选，也可切换到手动 / OCR。')
                         self.try_hook()
                         return
                 except (OSError,ValueError) as exc:

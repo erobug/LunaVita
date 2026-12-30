@@ -1,0 +1,21 @@
+LunaTranslator Vita3K compatibility components
+Copyright (c) LunaTranslator contributors and LunaVita contributors
+License: GNU General Public License, version 3. See GPL-3.0.txt.
+
+Upstream: https://github.com/HIllya51/LunaTranslator
+Reference fork: https://github.com/erobug/LunaTranslator/tree/0266c8402cce6ea6d7e51d0398fb1cd1ddf9177b/src/NativeImpl/LunaHook/LunaHook
+Vita3K registrations, readers and filters: emulators/vita3k_1.cpp
+Git blob 187123e23e6a3080d0fe237774da9c49b546af1a
+Address conversion: emulators/vita3k.cpp
+MAGES control tokens: engines/mages/readString.cpp
+Character mappings: resource/ps2/common.txt, Storm_Lover_V.txt, Storm_Lover_2nd_V.txt,
+BAD_Apple_Wars.txt, Prince_of_Stride.txt, Fortissimo.txt and
+resource/mages/charset_Hanasaku_Manimani.txt.
+
+Modified for LunaVita preview.6. The generated catalogue expands shared game IDs
+and records explicit versions. LunaVita uses checked, size-limited guest reads,
+one selected site per run, a bounded page snapshot, Python-side decoding and
+Unicode filters. The timing and repetition policies differ from LunaHook.
+The charset module removes line breaks from the original lookup tables.
+The package includes no LunaHook injection library. For corresponding source
+and build instructions see SOURCES.txt.

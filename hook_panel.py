@@ -16,6 +16,7 @@ import font_menu
 import hook_profiles as profiles
 import hook_search
 import luna_hook
+import luna_registry
 from pretranslation import Library
 from launch_qr import UX
 from style_controls import ACCENT, BG, FONT, INK
@@ -35,6 +36,7 @@ class Source:
     sites: tuple = ()
     sample: str = ''
     segment: tuple = ()
+    catalog_site: luna_registry.Site | None = None
 
     def defaults(self):
         if len(self.sites)==1:
@@ -42,6 +44,8 @@ class Source:
         return ('','','')
 
     def arguments(self,reg,codec,kind):
+        if self.catalog_site and (reg or codec or kind):
+            raise ValueError('Luna 登记入口使用固定参数')
         if reg not in ('',*profiles.REGISTERS) or (not reg and len(self.sites)==1):
             raise ValueError('请选择有效寄存器')
         if ((codec,kind)!=('','') and (len(self.sites)!=1 or
@@ -87,6 +91,13 @@ def sources(title,ver):
         result.append(Source('builtin','游戏专用内置规则',('--builtin',)))
         if title==luna_hook.KENKA:
             result.append(Source('alt','内置备用入口',('--hook-alt',)))
+    for site in luna_registry.entries(title,ver):
+        # The two Kenka sites already have explicit, tested selectors.
+        if title==luna_hook.KENKA and ver=='01.00':
+            continue
+        result.append(Source(site.key,site.label,('--luna-site',site.key),catalog_site=site))
+    if not result and any(s.title==title for s in luna_registry.SITES.values()):
+        errors.append('Luna 有登记，当前版本或专用读取方式暂不可用。')
     return result,errors
 
 
@@ -131,6 +142,7 @@ class ManualHook:
     wire: str | None
     register: str
     alternate: bool
+    catalog_site: luna_registry.Site | None = None
 
     def confirmed(self):
         try:
@@ -148,7 +160,7 @@ def saved_launch(folder,title,ver):
         return [],None
     src,values=selection
     flags=src.arguments(*values)
-    if not any(k in flags for k in ('--candidate','--register','--codec')):
+    if not any(k in flags for k in ('--candidate','--register','--codec','--luna-site')):
         return flags,None
     reg,codec,kind=values
     wire=None
@@ -166,7 +178,7 @@ def saved_launch(folder,title,ver):
     identity=[title,ver,wire or [src.key,reg]]
     key=hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:24]
     manual=ManualHook(key,f'{title}   {ver}\n{detail}',folder/f'hook-confirmed-{ver}.txt',
-                      wire,reg,src.key=='alt')
+                      wire,reg,src.key=='alt',src.catalog_site)
     return ['--manual-hook',key],manual
 
 
@@ -339,7 +351,7 @@ class HookPanel:
                 return
             self.db,self.library=path,library
             self.db_label.configure(text=f'{path.name[:20]}  ·  {len(library.locations):,} 条')
-            self.filter_reset()
+            self.refresh_comparison()
             self.status.configure(text='已按本库对照。保存入口后，翻译设置会带入此库。',fg=ACCENT)
         threading.Thread(target=worker,daemon=True).start()
         done()
@@ -348,7 +360,15 @@ class HookPanel:
         self.db=self.library=None
         self.db_label.configure(text='可选  ·  按连续命中排序，保留原编号')
         self.status.configure(text='已恢复原排序。')
-        self.filter_reset()
+        self.refresh_comparison()
+
+    def refresh_comparison(self):
+        if self.group.current():
+            self.filter_reset()
+        elif self.options:
+            self.reset(values=self.values())
+        else:
+            self.enable()
 
     def load(self,event=None):
         group=self.group.current()
@@ -387,7 +407,8 @@ class HookPanel:
 
     def enable(self):
         for field in (self.site,self.reg,self.codec,self.kind):
-            enabled=self.options and (field in (self.site,self.reg) or len(self.current().sites)==1)
+            enabled=self.options and (field is self.site or
+                    (not self.current().catalog_site and (field is self.reg or len(self.current().sites)==1)))
             field.configure(state='readonly' if enabled and not self.running else 'disabled')
         self.group.configure(state='disabled' if self.running else 'readonly')
         self.find.configure(state='normal' if self.group.current() and self.rows and not self.running else 'disabled')
@@ -423,6 +444,15 @@ class HookPanel:
             self.kind.current(self.labels.index(kind))
         self.hint.configure(text=('入口默认    '+'  /  '.join(f"{s['guest_pc']}   {s['register']}   {s['codec']}   {s['filter']}"
                               for s in src.sites) if src.sites else '专用规则保留合句和解码。切换寄存器会影响所有启用的入口。'))
+        if site:=src.catalog_site:
+            self.reg.set(f'R{1 if site.reader=="PCSG00912" else site.register}')
+            self.codec.set(site.codec)
+            self.kind.set(site.cleaner if site.cleaner!='0' else '不处理')
+            self.hint.configure(text=f'读取  {site.reader if site.reader!="0" else "直接字符串"}   ·   过滤  {site.cleaner if site.cleaner!="0" else "无"}')
+            self.output_text('Luna 源码登记，尚需实机核对。固定参数仅用于此入口。\n'
+                '建议先选库对照连续三句，排除姓名、菜单和提前出现的对白。\n'
+                '没有正文时请换另一条登记或自动搜索 Hook。',True)
+            return
         if src.key in self.scores:
             score,hits=self.scores[src.key]
             lines=[f'原参数样本   ·   连续 {score[0]} 句   ·   库内相邻 {score[1]} 次']
@@ -444,6 +474,8 @@ class HookPanel:
         self.kind.current(0)
 
     def values(self):
+        if self.current().catalog_site:
+            return ('','','')
         if len(self.current().sites)==1:
             return self.reg.get(),self.codec.get(),self.labels[self.kind.current()]
         return ('' if self.reg.get()==DEFAULT else self.reg.get()),'',''

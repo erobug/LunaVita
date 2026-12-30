@@ -564,6 +564,24 @@ inline bool hide_glyphs(const renderer::Context *ctx,const MemState &mem,Ptr<con
 inline bool caption_draw(const renderer::Context *ctx,const MemState &mem,Ptr<const void>,
                          unsigned count,SceGxmIndexFormat,int) {
     auto &u=universal();
+    if (u.hook && hook_mailbox().selection) {
+        auto &box=hook_mailbox();
+        if (const uint32_t watched=box.watched.load()) {
+            // Two titles update a persistent string list after the initial call.
+            // Sample it from the render thread only, without retaining a host pointer.
+            static thread_local Universal::Clock::time_point next{};
+            const auto now=Universal::Clock::now();
+            if (now>=next) {
+                next=now+std::chrono::milliseconds(60);
+                HookEvent text;
+                text.channel=Channel(box.selection);
+                text.started=now;
+                text.length=catalog::read(*catalog::site(box.selection),text,watched,
+                    [&](void *dst,uint32_t p,unsigned n){return copy_from_guest(mem,dst,p,n);});
+                box.post(text,0);
+            }
+        }
+    }
     if (u.hook || u.screen || u.folder.empty() || u.failed) return false;
     ++u.order;
     const auto &s=u.states[ctx];

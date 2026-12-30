@@ -632,7 +632,7 @@ def setup_reader(title,folder,env,args):
         raise ValueError('--auto-layout 需要可用的本地译文或显式启用 Luna 服务')
     if args.hook:
         generic=getattr(args,'hook_overlay',False)
-        inspect=inspect or no_source or (not generic and (title!=luna_hook.ANGELIQUE or 'LUNAVITA_TRIAL' in env))
+        inspect=inspect or no_source or (not generic and (title!=luna_hook.ANGELIQUE or 'LUNAVITA_TRIAL' in env or 'LUNAVITA_SITE' in env))
         if inspect:
             env['LUNAVITA_OBSERVE']='1'
         elif generic:

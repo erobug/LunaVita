@@ -83,9 +83,13 @@ def emulator(add):
 
 
 def scripts(add, revision):
+    table='emulator/vita3k/cpu/src/lunavita_sites.inc'
+    add('app/'+table,ROOT/table)
+    add('licenses/LunaTranslator.txt',ROOT/'emulator/LUNA-NOTICE.txt')
+    add('licenses/GPL-3.0.txt',ROOT/'emulator/GPL-3.0.txt')
     for rel in git('ls-files','*.cmd','*.py','translator/profiles/*.json').splitlines():
         p = ROOT/rel
-        if p.name.startswith(('test_', 'pilot_', 'Run-Pilot')) or rel in (
+        if p.name.startswith(('test_', 'pilot_', 'Run-Pilot','tools_import_')) or rel in (
                 'build_capture.py','prepare_emulator.py','Build-Replay.cmd','Run-LunaVita.cmd'):
             continue
         if rel.startswith('release/'):
@@ -125,7 +129,7 @@ Discord Game SDK: https://discord.com/developers/docs/game-sdk/sdk-starter-guide
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--crt', type=Path, required=True, help='x64 Microsoft.VC*.CRT directory')
-    parser.add_argument('--version', default='0.1.0-preview.5')
+    parser.add_argument('--version', default='0.1.0-preview.6')
     args = parser.parse_args()
     if sys.platform != 'win32' or platform.machine() != 'AMD64' or sys.maxsize < 2**32:
         parser.error('Requires x64 Windows Python')

@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 import luna_hook
+import luna_registry
 from launch_qr import ROOT
 
 REGISTERS = ('R0','R1','R2','R3')
@@ -16,6 +17,7 @@ PRESETS = {('PCSG00611','01.00'): dict(
 
 
 def options(parser, pilot=False):
+    parser.add_argument('--luna-site',help='按 Luna 登记 ID 离线试跑，不能和其他入口混用')
     parser.add_argument('--builtin', action='store_true', help='本次忽略已保存入口')
     parser.add_argument('--saved-hook',action='store_true',help='只使用同版本的本机验证记录')
     parser.add_argument('--manual-hook',nargs='?',const='saved',metavar='ID',
@@ -37,6 +39,11 @@ def options(parser, pilot=False):
 def validate(args):
     tuning = any(getattr(args,k,None) for k in ('register','codec','hook_filter'))
     saved = getattr(args,'saved_hook',False)
+    if getattr(args,'luna_site',None) is not None:
+        if (not args.hook or not args.luna_site or saved or tuning or args.builtin or args.hook_alt
+                or args.candidate or args.from_run or getattr(args,'manual_hook',None)
+                or getattr(args,'mode','offline')!='offline'):
+            raise ValueError('Luna 登记入口仅供单独离线试跑，联网前请保存并确认取词')
     if getattr(args,'manual_hook',None) is not None:
         if (not args.hook or not args.manual_hook or saved or tuning or args.builtin or args.hook_alt
                 or args.candidate or args.from_run or getattr(args,'blind',False)):
@@ -154,6 +161,11 @@ def resolve(title,sfo,args):
     ver = version(sfo)
     file = path(title,ver)
     args.hook_scope=None
+    args.catalog_site=None
+    if getattr(args,'luna_site',None):
+        args.catalog_site=luna_registry.select(title,ver,args.luna_site)
+        print(args.catalog_site.label,flush=True)
+        return None
     if getattr(args,'manual_hook',None):
         from hook_panel import saved_launch
         _,manual=saved_launch(ROOT/'auto-layout'/title,title,ver)
@@ -162,6 +174,7 @@ def resolve(title,sfo,args):
         if getattr(args,'mode','offline')!='offline' and not manual.confirmed():
             raise ValueError('请先在启动器的翻译设置中确认这组参数取词正确')
         args.hook_scope=manual.key
+        args.catalog_site=manual.catalog_site
         args.register=manual.register
         args.hook_alt=manual.alternate
         print('手调取词',manual.description,flush=True)

@@ -94,6 +94,19 @@ $run = (Get-ChildItem local/pilot/runs/PCSG00829-*/candidates.json | Sort-Object
 - 无参考时，优先考虑多次换页都给出不同文本、单页变化少、菜单噪声少的候选。相同位置还会比较半角假名和控制码处理方式。自动处理可能误改刻意保留的半角文字。请结合截图判断。重复内容、多个位置得到相同句子或某一位置只负责独白都很常见。
 - 文件内保留 `matches`、`samples`、`changes` 和 `other_events`。退出成功表示路线和处理完成，可能没有候选。若出现 `limited`，说明本轮达到上限，之后的空白不宜解释成游戏不支持直接取词。
 
+## Luna 登记表
+
+[玩家操作](GUIDE.md#优先试-luna-登记入口) · [登记数据](../emulator/vita3k/cpu/src/lunavita_sites.inc) · [取词](../emulator/vita3k/cpu/src/lunavita_registry.h) · [过滤](../luna_filters.py)
+
+来源为 [fork 的 Vita3K 表](https://github.com/erobug/LunaTranslator/blob/0266c8402cce6ea6d7e51d0398fb1cd1ddf9177b/src/NativeImpl/LunaHook/LunaHook/emulators/vita3k_1.cpp)。329 行，展开同一行中不重复的游戏 ID 后共 330 个入口、189 个游戏 ID。按 ID 和明确标注的版本过滤。保留同地址的不同游戏和不同参数组合，供单独试跑。原版按地址插入映射时后插入的重复地址可能失效，例如 00611 的 R5。优先用已验证的 R3。00829 日版 01.00 在窗口中复用原有主备选项。
+
+- 普通查表与自动搜索分开。登记入口可以使用 R0–R14、字节偏移、带长度的文本、分段字符串、逐字流、字形日志或 00366 的 MAGES 映射。未登记的 01183 不会套用 00366 的字表。只允许当前编译表内的编号和游戏组合，按 4558 的 0xFFC000 偏移换算并检查主程序第 0 段。保留原来对搜索候选的指令和区段校验。
+- 可在本地 LunaTranslator 检出目录准备好后执行 `python tools_import_luna.py ..\LunaTranslator` 重新生成登记。检查 diff、版本、读取函数和过滤器，补齐新规则后同时重编普通版与 Pilot 版。新增的读取函数默认不可选。不能只替换一个旧包内的数据文件。
+- 自动检查覆盖表的解析、入口隔离、编码、过滤分派、页历史及合成的特殊格式，不能替代真实游戏测试。每个事件最多 1023 字节。逐字流按线程及 180 毫秒间隔分段，00397 还参考字符序号。00595 和 01081 在绘制时采样固定文本缓冲区，发送当前完整文本。重复、增量和预读处理与原版可能不同。过滤器按解码后字符处理，避免重复解析历史时再次消耗计数。没有复刻 Luna 的跨入口收集、用户自定义 Hook 码和插件。
+- 实机抽查使用 VitaPilot 独立日版 01.00 开场，关闭 OCR 和在线服务。00611 的 CP932 R3 四句原文一致，前三句隐字并显示字幕，第四句缺译恢复原文。00829 的 UTF-16 R0 三句原文一致，前两句隐字并显示字幕，第三句缺译恢复原文。00481 的 UTF-8 R1 仅观察，签名和操作提示两处均抓到并命中库。未对其余游戏、其他版本、逐字快进或整部作品作通过承诺。
+
+复跑登记入口可在 `--hook` 后加 `--luna-site` 和稳定 ID，命令行仅允许离线。例 `python -B -X utf8 pilot_run.py PCSG00611 --hook --luna-site luna-15835415d56d3417 --inspect --to fourth --check-hooks`。用 `python -c "import luna_registry as r; print([(s.key,s.label) for s in r.entries('PCSG00611','01.00')])"` 查看指定版本的候选。
+
 ## 预翻译库对照
 
 [玩家操作](GUIDE.md#用预翻译库找-hook) · [匹配实现](../pretranslation.py) · [与 LunaTranslator 的对照](LUNA-COMPARISON.md)
