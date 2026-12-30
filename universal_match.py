@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 import time
-import unicodedata
+from pretranslation import Library, normalize
 
 from PIL import Image, ImageOps, ImageStat
 import luna_hook
@@ -149,10 +149,6 @@ def strip(glyphs,scale=2):
     return image
 
 
-def normalize(text):
-    return ''.join(unicodedata.normalize('NFKC',text).split()).replace('...', '…')
-
-
 def screen_key(text):
     # Japanese OCR commonly splits a single ellipsis into two or three dots.
     return re.sub(r'[.…・]{2,}|・$', '…', normalize(text))
@@ -184,7 +180,7 @@ def decode_candidates(data):
 
 
 class Index:
-    def __init__(self,mapping):
+    def __init__(self,mapping,*,glyphs=True):
         self.exact={}
         self.by_pattern=defaultdict(list)
         self.screen={}
@@ -201,14 +197,14 @@ class Index:
             key=screen_key(src)
             if self.screen.setdefault(key,zh)!=zh:
                 self.screen[key]=None
-            if zh and 8<=len(src)<=100:
+            if glyphs and zh and 8<=len(src)<=100:
                 self.by_pattern[pattern(src)].append(src)
 
     def fallback(self,mapping):
         # Never resolve a conflicting human key using a machine translation.
         if not mapping:
             return
-        lower=Index(mapping)
+        lower=Index(mapping,glyphs=False)
         for src,zh in lower.exact.items():
             if src in self.exact:
                 continue
@@ -267,8 +263,12 @@ class Index:
 
 class Recognizer:
     """One game per process. Learn only confirmed, position-aligned glyphs."""
-    def __init__(self,index,ocr,client=None):
+    def __init__(self,index,ocr,client=None,library=None):
         self.index=index
+        self.library=library
+        self.fragment=None
+        self.previous_row=None
+        self.match_kind=''
         self.ocr=ocr
         self.client=client
         self.known={}
@@ -295,10 +295,32 @@ class Recognizer:
             self.cache[keys]=hit
         return hit or (raw,'')
 
+    def direct(self,text):
+        if self.library:
+            hit=self.library.lookup(text)
+            return hit.text if hit else ''
+        return self.index.exact.get(normalize(text)) or ''
+
     def recognize(self,block):
+        self.match_kind=''
         if isinstance(block,luna_hook.HookLine):
-            # No fuzzy OCR repair, no line merging and no waiting for direct strings.
-            return block.text,self.index.exact.get(normalize(block.text)) or ''
+            if not self.library:
+                return block.text,self.direct(block.text)
+            hit=self.library.lookup(block.text)
+            prior,self.fragment=self.fragment,None
+            now=time.monotonic()
+            if not hit and block.text and normalize(block.text) not in self.index.exact:
+                if (prior and prior[0]==block.channel and now-prior[1]<.8 and
+                        not block.text.startswith(prior[2]) and len(normalize(block.text))>=2):
+                    joined=self.library.one(normalize(prior[2]+block.text))
+                    if joined:
+                        self.match_kind='合句'
+                        return block.text,joined.text
+                if len(block.text)<=256 and not block.text.rstrip().endswith(('。','！','？','」','』')):
+                    self.fragment=block.channel,now,block.text
+            if hit:
+                self.match_kind=hit.kind
+            return block.text,hit.text if hit else ''
         if isinstance(block,ScreenRegion):
             return self.screen_text(block.image)
         block.row_sources=()
@@ -322,6 +344,8 @@ class Recognizer:
 
     def screen_text(self,image):
         # No individual glyph IDs here, so do not guess by repetition pattern.
+        self.match_kind=''
+        previous,self.previous_row=self.previous_row,None
         low,high=image.getextrema()
         if high-low<32:
             return '',''
@@ -329,15 +353,34 @@ class Recognizer:
             image=ImageOps.invert(image)
         image=ImageOps.autocontrast(image)
         best=''
+        readings=[]
         for factor in (2,1):
             work=image.resize((factor*image.width,factor*image.height))
             raw=self.ocr.recognize(ImageOps.expand(work,12,255))
+            readings.append(raw)
             if len(raw)>len(best):
                 best=raw
             src=screen_key(raw)
             zh=self.index.screen.get(src)
             if zh and len(src)>=2 and any(c.isalpha() for c in src):
+                if self.library:
+                    self.previous_row=self.library.locations.get(normalize(raw))
                 return raw,zh
+        if self.library and all(screen_key(raw) not in self.index.screen for raw in readings):
+            for correct in (False,True):
+                hits={}
+                for raw in readings:
+                    hit=self.library.correct_block(raw,previous) if correct else self.library.lookup(raw)
+                    if hit:
+                        hits[hit.text]=(raw,hit)
+                if len(hits)>1:
+                    break
+                if hits:
+                    raw,hit=next(iter(hits.values()))
+                    self.match_kind=hit.kind
+                    if not correct:
+                        self.previous_row=hit.position
+                    return raw,hit.text
         return best,''
 
 
@@ -480,6 +523,8 @@ def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overl
                                                (overlay and block.channel not in ('text2','choice')))
                     key=request_key(reader,block,src) if client and eligible and not zh else None
                     status=zh or ('等待 Luna' if key else '保留原文')
+                    if zh and getattr(reader,'match_kind',''):
+                        status=f'[{reader.match_kind}] '+status
                     if hook:
                         now=time.monotonic()
                         duplicate=False
@@ -512,7 +557,7 @@ def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overl
                                 reply=block,''
                     if (not inspect and hook and overlay and block.channel not in ('text2','choice')
                             and (block.automatic or (paired and block.channel=='tsuki'))):
-                        history=[(s,reader.index.exact.get(normalize(s)) or '') for s in block.prior]
+                        history=[(s,reader.direct(s)) for s in block.prior]
                         if any(v for _,v in history):
                             reply=block,zh
                 next_send=0
@@ -523,7 +568,7 @@ def _watch(folder,reader,inspect,running,selected,hook,interactive,on_hook,overl
                         # Only refresh a previous paragraph if this frame listed
                         # it explicitly. The renderer still checks its geometry.
                         if any(normalize(s)==key and not v for s,v in history):
-                            history=[(s,reader.index.exact.get(normalize(s)) or '') for s,_ in history]
+                            history=[(s,reader.direct(s)) for s,_ in history]
                             if not reply:
                                 reply=block,''
                             next_send=0
@@ -558,13 +603,12 @@ def setup_reader(title,folder,env,args):
     if getattr(args,'manual_hook',None) and not scope:
         raise ValueError('未加载已保存的手调入口，取消启动')
     cache=config.path(getattr(args,'translation_root',capture.LOCAL),title,scope)
+    positions={}
     try:
-        if config.engine and seed:
-            if not seed.is_file():
-                raise FileNotFoundError(seed)
-            mapping,machine=live.rows(seed,config.engine)
+        if seed:
+            mapping,machine=live.seed_rows(seed,config.engine,positions)
         else:
-            mapping,machine=capture.translations(seed),{}
+            mapping,machine={},{}
     except (OSError,sqlite3.Error) as exc:
         raise ValueError(f'无法读取原译文库 {seed}，请检查文件和表结构。') from exc
     try:
@@ -575,7 +619,8 @@ def setup_reader(title,folder,env,args):
         print('实时缓存不可用，跳过该缓存。',type(exc).__name__,file=sys.stderr)
         manual,cached={},{}
         cache=None
-    index=Index(mapping)
+    screen=getattr(args,'screen',False)
+    index=Index(mapping,glyphs=not (args.hook or screen))
     for tier in (manual,machine,cached):
         index.fallback(tier)
     # Empty non-Hook replies draw the green diagnostic rectangle, independently
@@ -609,7 +654,7 @@ def setup_reader(title,folder,env,args):
               'F8 可调字体与位置偏移。' if auto else '正文命中时显示，F8 调整随字幕遮罩。'))
     elif no_source and not inspect:
         print('没有可用译文，仅记录识别结果。使用 --inspect 可高亮识别区域。')
-    elif args.screen:
+    elif screen:
         print('画面识别模式，F8 调整遮罩范围。' + ('观察模式，仅高亮。' if inspect else '命中时请开启随字幕遮罩。'))
     elif inspect:
         print('观察模式，只高亮，不隐藏原文。切回控制台按 1–9 选择区域。')
@@ -620,7 +665,12 @@ def setup_reader(title,folder,env,args):
         print('缺译正文将发送至本机 Luna，所选翻译器可能联网。引擎',config.engine or '默认','缓存',cache or '仅内存')
     print(f'Universal  {title}  本地译文 {len(index.exact)} 条  F8 微调字幕',flush=True)
     ocr=None if args.hook else JapaneseOCR()
-    return Recognizer(index,ocr,client),inspect
+    library=None
+    if positions and not getattr(args,'exact_db',False) and (args.hook or screen):
+        library=Library(index.exact,positions,ocr=screen)
+        print(f'预翻译辅助匹配  {len(library.locations)} 条  姓名 / 控制码 / 分合句'+
+              (' / 画面纠错' if screen else ''),flush=True)
+    return Recognizer(index,ocr,client,library),inspect
 
 
 def run(title,folder,env,args):

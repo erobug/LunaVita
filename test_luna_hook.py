@@ -93,7 +93,7 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(reply[8:],[2,ord('晴'),ord('空'),2,0,1,0,1,2,ord('大'),ord('海'),2,0,1,0])
 
     @patch('universal_match.hook_layout.initialize',side_effect=AssertionError('preset used'))
-    @patch('universal_match.capture.translations',return_value={'青空':'晴空'})
+    @patch('universal_match.live.seed_rows',return_value=({'青空':'晴空'},{}))
     def test_auto_does_not_select_a_title_display_rule(self,load,layout):
         import universal_match
         args=SimpleNamespace(hook=True,db='sample',inspect=False,hide_glyphs=True,hook_overlay=True,auto_layout=True)
@@ -121,7 +121,7 @@ class HookTests(unittest.TestCase):
     @patch('universal_match.subprocess.Popen')
     @patch('universal_match.watch')
     @patch('universal_match.JapaneseOCR')
-    @patch('universal_match.capture.translations')
+    @patch('universal_match.live.seed_rows')
     def test_launch_never_starts_ocr(self,load,ocr,monitor,child):
         args=SimpleNamespace(db='synthetic',inspect=False,hook=True,screen=False,region=1)
         child.return_value.returncode=0
@@ -133,7 +133,7 @@ class HookTests(unittest.TestCase):
                                       ('PCSG00696',{'花':'花'},False)):
             with tempfile.TemporaryDirectory() as tmp:
                 env={}
-                load.return_value=mapping
+                load.return_value=mapping,{}
                 self.assertEqual(run(title,Path(tmp),env,args),0)
                 self.assertEqual('LUNAVITA_OBSERVE' in env,observe)
                 self.assertEqual(monitor.call_args.args[2],observe)

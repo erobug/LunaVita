@@ -91,7 +91,7 @@ python -B build_capture.py --universal
 ~~~powershell
 $crt = Get-ChildItem "$env:VSINSTALLDIR\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
     Sort-Object FullName -Descending | Select-Object -First 1
-python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.4
+python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.5
 ~~~
 
 [打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。

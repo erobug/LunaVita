@@ -20,7 +20,7 @@ HELP={
 }
 
 
-def arguments(mode,db,endpoint,engine,timeout):
+def arguments(mode,db,endpoint,engine,timeout,exact='0'):
     config=Config(mode,endpoint.strip() if mode!='offline' else '',engine.strip(),float(timeout) if mode!='offline' else 8)
     args=['--mode',mode]
     if mode!='live' and db.strip():
@@ -32,11 +32,13 @@ def arguments(mode,db,endpoint,engine,timeout):
         args+=['--endpoint',config.endpoint,'--timeout-luna',str(config.timeout)]
     if config.engine:
         args+=['--engine',config.engine]
+    if mode!='live' and exact=='1':
+        args+=['--exact-db']
     return args
 
 
 class TranslationPanel:
-    def __init__(self,parent,folder,title,manual=None):
+    def __init__(self,parent,folder,title,manual=None,compared=None):
         self.manual=manual
         self.file=folder/'translation.json'
         self.result=None
@@ -46,6 +48,8 @@ class TranslationPanel:
                 saved={}
         except (ValueError,OSError):
             saved={}
+        if compared:
+            saved.update(db=str(compared),engine='',exact='0')
         win=self.win=tk.Toplevel(parent)
         win.title('翻译设置  ·  '+title)
         win.transient(parent)
@@ -94,7 +98,11 @@ class TranslationPanel:
         self.fetch.grid(row=1,column=2,padx=(px(6),0),pady=px(3),sticky='ew')
         self.names={}
         self.fields['engine'].bind('<<ComboboxSelected>>',self.show_engine)
-        label(body,'库路径留空时自动查找。翻译器 ID 留空时使用 Luna 默认引擎。',9,False,'#55677c').pack(fill='x',pady=(px(10),0))
+        self.vars['exact']=tk.StringVar(win,value=saved.get('exact','0'))
+        self.strict=tk.Checkbutton(body,text='关闭辅助匹配（姓名、控制码、分合句和画面纠错）',
+            variable=self.vars['exact'],onvalue='1',offvalue='0',font=(FONT,9),fg=INK,bg=BG,activebackground=BG)
+        self.strict.pack(anchor='w',pady=(px(6),0))
+        label(body,'库路径留空时自动查找。ID 留空可读人工和单一 Flamecho 译文。',9,False,'#55677c').pack(fill='x',pady=(px(6),0))
         self.note=label(body,'',9)
         self.note.configure(height=2)
         self.note.pack(fill='x',pady=px(8))
@@ -156,7 +164,7 @@ class TranslationPanel:
         online=mode!='offline'
         self.fetch.configure(state='normal' if online and not self.fetching else 'disabled')
         self.tip.configure(text=HELP[mode])
-        for field in (self.fields['db'],self.browse):
+        for field in (self.fields['db'],self.browse,self.strict):
             field.configure(state='disabled' if mode=='live' else 'normal')
         for key in ('endpoint','timeout'):
             self.fields[key].configure(state='normal' if online else 'disabled')

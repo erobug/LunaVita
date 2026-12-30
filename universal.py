@@ -161,7 +161,7 @@ def main():
     mode.add_argument('--probe',action='store_true',help='仅采集最新一组绘制')
     mode.add_argument('--inspect',action='store_true',help='高亮候选区域，保留日文')
     source=p.add_mutually_exclusive_group()
-    source.add_argument('--screen',action='store_true',help='用 F8 遮罩范围读取模拟器画面，仅精确查库')
+    source.add_argument('--screen',action='store_true',help='用 F8 遮罩范围读取模拟器画面，可加 --exact-db 关闭辅助匹配')
     source.add_argument('--hook',action='store_true',help='按游戏规则直接读取整句，不使用 OCR')
     p.add_argument('--region',type=int,choices=range(1,10),default=1,help='按字数排序的候选区域编号')
     p.add_argument('--db',type=Path,help='本机预翻译 SQLite')

@@ -6,7 +6,7 @@
 
 **核查后进展**　[Universal 直接取词实验](UNIVERSAL.md#直接取词实验) 已加入六款 QR 的观察规则，以及 PCSG00696 的三个入口。PCSG00619 已验证默认主角名与多行取词。PCSG00696 普通对白已接入字幕，旁白已实机取到，选项仍待验证。下文表格与建议记录的是接入前的基线。
 
-[VitaPilot 后台回归](PILOT.md) 已复测 PCSG00696 六句正文和转入旁白时的清屏。PCSG00481 日版已取到签名完成和操作提示两条原文。本机 SQLite 对应两条均在引号前带角色名，Hook 读到的正文无此前缀，当前精确索引未命中。
+[VitaPilot 后台回归](PILOT.md) 已复测 PCSG00696 六句正文和转入旁白时的清屏。PCSG00481 日版已取到签名完成和操作提示两条原文。本机 SQLite 对应两条均在引号前带角色名，Hook 读到的正文无此前缀，精确索引未命中。preview.5 的[辅助匹配](DISCOVERY.md#预翻译库对照)在同一游戏复测时两处均显示中文。
 
 - LunaVita 基线为 `universal@5825fae`。本次检查已实现的翻译和显示流程，另列本机临时实验。未重新游玩所有样本。
 - 首查 [erobug/LunaTranslator 0266c84][fork]，再对照 [HIllya51/LunaTranslator 7f9a76f][upstream]。两边的 `vita3k.cpp`、`vita3k_1.cpp`、`ocrtext.py`、`ocrtranslationoverlay.py` 和 `premt.py` 对应文件内容一致。以下源码链接固定到 fork 本次版本。
@@ -107,7 +107,7 @@ R 跳读时，数个段落可能在同一帧连续到达。仅保留最新一句
 | 合句、去重与等待 | [LunaHost][threads] 按文本流缓冲，整串有快速提交条件。[选择多个来源时][multi] 另有收集窗口 | [Streams](../text_core.py) 按线程、接口及编码分组，默认等 220 ms，跨来源按文本去重 1.8 s。Universal 的 0–200 ms 控制画面稳定时间。已验证一次到齐的正文可以单独测试立即提交，快进时应防止误删相邻同文。 |
 | 清洗与查找键 | [主流程][pipeline] 保存原文，再按[游戏设置与顺序][post] 执行去重、换行、替换与 Unicode 处理 | [Capture](../capture.py)、[QR](../translator/engine/ce_pretrans.py) 和 [Universal](../universal_match.py) 的空白与标点规则不同。应保留原文，先精确查找，再尝试有明确边界的归一化，冲突不猜。见下方回放。 |
 | 采集建库 | [数据源基类][sql] 用队列维护 `artificialtrans`，区分 `origin`、`source` 及多引擎 `machineTrans` | [MAGES](../mages.py) 可建立同结构库，脚本位置和 OCR 观测分表。通用取词只留下本机记录。将来可复用这一分层，把未确认的 OCR 留在观测表。 |
-| 预翻译 | [premt.py][premt] 读取 SQLite，支持精确、相似度及引擎筛选。[rengong.py][json] 处理独立 JSON，支持分行查找 | 现有 SQLite 主路径读取 `machineTrans.rengong`。QR 有姓名与变量处理，GXM 有字形重复规律及次优候选检查。保留这些限制，尤其是短句及遮字场景。 |
+| 预翻译 | [premt.py][premt] 读取 SQLite，支持精确、相似度及引擎筛选。[rengong.py][json] 处理独立 JSON，支持分行查找 | Universal 支持 `machineTrans.rengong`、单一 `Flamecho` 及指定引擎。复核 fork 默认分支 premt.py（Git blob `e0e7522`）与 rengong.py（`223382b`），沿用优先整段、分句必须全部有译文的策略。实时画面按半句建立索引，避免逐帧扫描整库。QR 有姓名与变量处理，GXM 有字形重复规律及次优候选检查。保留这些限制，尤其是短句及遮字场景。 |
 | 缺译补全 | [翻译服务][api] 接受 `text` 和可选 `id`，等待结果。另有 [OCR][ocr-api]、[文本输入和输出][io-api] | [QR 准备阶段](../translator/qr_runtime.py) 可选批量补译，Universal 可选实时补译。默认离线，优先人工译文，工作库独立。 |
 
 ## 如何识别、遮字与显示

@@ -69,7 +69,7 @@ PCSG00829 使用 Hook 取词，实色矩形盖住原字，再在上面写中文�
 
 | [![Hook 试跑窗口选择 Luna 推荐的 R3 和 CP932](docs/images/hook.png)](docs/images/hook.png) | [![混合翻译设置，包含预翻译库、翻译器、本机接口与超时](docs/images/translation.png)](docs/images/translation.png) |
 |:---:|:---:|
-| **Hook 试跑** · 没有预设也能[自动搜索 Hook](docs/GUIDE.md#自动搜索-hook)，用日文片段筛选并离线核对原文 | **三种翻译模式** · 有库就查库，缺句可补译，无库可直接实时翻译 |
+| **Hook 试跑** · 没有预设也能[自动搜索 Hook](docs/GUIDE.md#自动搜索-hook)。选[预翻译库](docs/GUIDE.md#用预翻译库找-hook)可按连续命中排序并对照日文和译文 | **三种翻译模式** · 有库就查库，缺句可补译，无库可直接实时翻译 |
 
 点击图片可查看原图。截图来自本机实测，游戏画面归各自权利人所有。预览包不含游戏、固件、游戏许可、字体或译文库。在线翻译需要自行配置 LunaTranslator。
 

@@ -113,6 +113,7 @@ class FontPanel:
         style = ttk.Style()
         style.configure('TCombobox', padding=px(5))
         self.child = None
+        self.compared={}
         self.timer = None
         self.status = tk.StringVar()
         self.mode = tk.StringVar(value='preset')
@@ -331,6 +332,10 @@ class FontPanel:
         try:
             panel=HookPanel(self.win,fonts.LOCAL/'auto-layout'/self.title,self.title)
             if panel.ask():
+                if panel.saved and panel.db:
+                    self.compared[self.title]=panel.db
+                else:
+                    self.compared.pop(self.title,None)
                 if self.kind=='universal' and panel.saved:
                     # These modes share the font and style folder. Keep pending edits.
                     self.kind='hook-overlay'
@@ -362,8 +367,10 @@ class FontPanel:
                     self.message(str(exc),True)
                     return
                 args+=flags
-            options=TranslationPanel(self.win,self.folder,self.title,manual=manual).ask()
+            options=TranslationPanel(self.win,self.folder,self.title,manual=manual,
+                                     compared=self.compared.get(self.title)).ask()
             if not options:return
+            self.compared.pop(self.title,None)
             args+=options
         elif self.title in GAMES:
             setting=qr_database_setting(self.title,self.kind)

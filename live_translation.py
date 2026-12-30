@@ -15,6 +15,7 @@ from translator.runtime.luna_api import local_server, request_translation
 
 
 def options(parser):
+    parser.add_argument('--exact-db',action='store_true',help='关闭预翻译库的辅助匹配')
     parser.add_argument('--mode', choices=('offline','hybrid','live'), default='offline',
                         help='仅本地 / 本地优先缺译补全 / 不加载预翻译库')
     parser.add_argument('--endpoint', help='显式启用本机 Luna 服务，例如 http://127.0.0.1:12345/api/translate')
@@ -80,14 +81,16 @@ def translatable(text):
             and bool(re.search(r'[ぁ-ヿ㐀-鿿々ｦ-ﾟ]',text)))
 
 
-def rows(path,engine,own=False):
+def rows(path,engine,own=False,*,positions=None):
     """Read without touching the user's SQLite. Keep manual corrections separate."""
     human,machine={},{}
     if path and path.is_file():
         with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=.5)) as db:
-            for src,raw in db.execute('SELECT source,machineTrans FROM artificialtrans ORDER BY id'):
+            for number,(src,raw) in enumerate(db.execute('SELECT source,machineTrans FROM artificialtrans ORDER BY id')):
                 if not isinstance(src,str):
                     continue
+                if positions is not None:
+                    positions[src]=number if src not in positions else None
                 try:
                     values=json.loads(raw)
                 except (ValueError,TypeError,RecursionError):
@@ -104,6 +107,20 @@ def rows(path,engine,own=False):
                     choices={caption(v) for k,v in values.items() if valid_engine(k) and caption(v)}
                     if len(choices)==1:
                         machine.setdefault(src,choices.pop())
+                elif set(values)-{'rengong'}=={'Flamecho'} and (zh:=caption(values['Flamecho'])):
+                    machine.setdefault(src,zh)
+    return human,machine
+
+
+def seed_rows(path,engine,positions):
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    human,machine=rows(path,engine,positions=positions)
+    # A missing engine in the seed must not make a cache-only translation
+    # eligible for approximate matches or establish dialogue order.
+    for source in list(positions):
+        if source not in human and source not in machine:
+            del positions[source]
     return human,machine
 
 
