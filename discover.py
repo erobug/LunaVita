@@ -1,4 +1,4 @@
-"""Rank bounded VitaPilot observations offline. Never installs a Hook."""
+"""Rank bounded player and VitaPilot observations offline. Never installs a Hook."""
 import argparse
 from bisect import bisect_left
 from collections import defaultdict
@@ -113,6 +113,21 @@ def rank(groups, targets):
     return [row for _,row in sorted(rows,key=lambda item:item[0],reverse=True)]
 
 
+def dialogue_score(row):
+    """Unscripted sessions also include logos, menus and loading activity."""
+    sentences=set()
+    readable=set()
+    for text in row['samples'].values():
+        if len(text)<6 or len(JAPANESE.findall(text)) < len(text)*.6:
+            continue
+        if not re.search('[ぁ-んァ-ヶ]',text) or text==text[:len(text)//2]*2:
+            continue
+        readable.add(text)
+        if re.search('[。、！？…「」]',text):
+            sentences.add(text)
+    return (len(sentences),len(readable),len(readable)/row['changes'])
+
+
 def comparison(result, images):
     """Local, script-free comparison with the unchanged VitaPilot screenshots."""
     grouped = defaultdict(list)
@@ -185,6 +200,9 @@ def analyze(folder, *, blind=False, names=None):
         raise ValueError('Missing or duplicate discovery checkpoint')
     groups,count,limited = read_samples(folder/'work/samples.tsv', [e['sample_end'] for e in checkpoints])
     rows = rank(groups,targets)
+    # Keep historical Pilot candidate numbers and explicit reference rankings.
+    if events[0].get('player') and not any(refs.values()):
+        rows.sort(key=dialogue_score,reverse=True)
     expected = [name for _,name,digest in targets if digest]
     result = dict(title=events[0]['title'], version=events[0].get('version'), observations=count,limited=limited,
                   checkpoints=[name for _,name,_ in targets], references=expected,

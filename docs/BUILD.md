@@ -72,7 +72,7 @@ python -B build_capture.py --universal
 
 | 附加参数 | `local/bin/` 中的输出 | 适用入口 |
 |---|---|---|
-| `--universal` | `Vita3K-Universal.exe`、`LunaVita-OCR.exe` | [Universal](UNIVERSAL.md) |
+| `--universal` | `Vita3K-Universal.exe`、`LunaVita-OCR.exe` | [Universal](UNIVERSAL.md) 和[玩家搜索](GUIDE.md#自动搜索-hook) |
 | `--universal --pilot` | `Vita3K-Universal-Pilot.exe`，缺少 OCR 时补齐 | [后台测试](PILOT.md) |
 | `--menu` | `Vita3K-Luna.exe` | [QR 原生回填](../translator/docs/RUNTIME.md) |
 | `--qr-subtitles` | `Vita3K-QR-Subtitles.exe` | [QR 字幕](QR-SUBTITLES.md) |
@@ -91,7 +91,7 @@ python -B build_capture.py --universal
 ~~~powershell
 $crt = Get-ChildItem "$env:VSINSTALLDIR\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
     Sort-Object FullName -Descending | Select-Object -First 1
-python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.3
+python -B -X utf8 package_release.py --crt $crt.FullName --version 0.1.0-preview.4
 ~~~
 
 [打包脚本](../package_release.py)从固定版本的 Release 目录取运行资源，从 `local/bin` 仅取指定的七个程序，另外写入 [启动入口](../release/portable_start.py)、当前 Git 版本的源码链接和依赖声明。请在已提交的干净源码树中打包。脚本使用项目根目录的已跟踪运行脚本，更新运行文件清单后要复查压缩包内容。

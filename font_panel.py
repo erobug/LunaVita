@@ -26,9 +26,11 @@ GAMES = {
 BG, INK, MUTED, GREEN = '#f2f5f8', '#162238', '#55677c', '#087469'
 NAVY, MINT = '#141e34', '#81e6d7'
 FONT = 'Microsoft YaHei UI'
-MODES = {'menu':'内嵌 · QuinRose 字库', 'auto-layout':'外挂 · 自动定位',
+MODES = {'universal':'外挂 · Universal 手动 / OCR',
          'hook-overlay':'外挂 · Hook 纯色遮罩',
-         'universal':'外挂 · Universal 手动 / OCR', 'subtitles':'外挂 · QR / MAGES 字幕'}
+         'auto-layout':'外挂 · 自动定位',
+         'subtitles':'外挂 · QR / MAGES 字幕',
+         'menu':'内嵌 · QuinRose 字库'}
 HOOK_MODES = ('auto-layout', 'hook-overlay')
 
 
@@ -91,7 +93,7 @@ def sample(path, scale, style=None):
 
 
 class FontPanel:
-    def __init__(self, window, title=None, target='menu', editor=False):
+    def __init__(self, window, title=None, target='universal', editor=False):
         self.win = window
         self.editor=editor
         self.session_dir=None
@@ -231,7 +233,7 @@ class FontPanel:
         self.loading=True
         self.title=self.games[self.game.current()]
         self.folder=self.session_dir or fonts.LOCAL/settings_mode(self.kind)/self.title
-        if self.kind in HOOK_MODES and not self.editor:
+        if (self.kind in HOOK_MODES or self.kind=='universal') and not self.editor:
             self.hooks.pack(side='left',padx=self.px(8))
         else:
             self.hooks.pack_forget()
@@ -297,6 +299,7 @@ class FontPanel:
         self.image.configure(image=self.picture)
 
     def tip(self):
+        if self.kind=='universal' and not self.editor:return '当前使用画面识别。可点「Hook 试跑」搜索原文，保存入口后转到 Hook 纯色遮罩。'
         if self.kind=='menu':return '保存后字效即时更新，内嵌字体下次启动生效。预览以白色模拟游戏字色。'
         if self.kind=='subtitles' and self.title=='PCSG01183':return '此模式预先生成字幕图，保存后下次启动生效。'
         return '保存后字体与效果即时更新。自选位只引用本机文件。'
@@ -326,8 +329,15 @@ class FontPanel:
             return
         from hook_panel import HookPanel
         try:
-            if HookPanel(self.win,fonts.LOCAL/'auto-layout'/self.title,self.title).ask():
-                self.message('已更新当前版本的 Hook 偏好，下次启动生效。')
+            panel=HookPanel(self.win,fonts.LOCAL/'auto-layout'/self.title,self.title)
+            if panel.ask():
+                if self.kind=='universal' and panel.saved:
+                    # These modes share the font and style folder. Keep pending edits.
+                    self.kind='hook-overlay'
+                    self.target.current(self.modes.index(self.kind))
+                    self.message('已切换到 Hook 纯色遮罩。也可选自动定位，两者共用刚保存的入口。')
+                else:
+                    self.message('已更新当前版本的 Hook 偏好，下次使用 Hook 时生效。')
         except (OSError,ValueError) as exc:
             self.message(str(exc),True)
 
@@ -340,9 +350,14 @@ class FontPanel:
             from translation_panel import TranslationPanel
             manual=None
             if self.kind in HOOK_MODES:
-                from hook_panel import installed,saved_launch
+                from hook_panel import installed,saved_launch,sources
                 try:
-                    flags,manual=saved_launch(fonts.LOCAL/'auto-layout'/self.title,self.title,installed(self.title))
+                    ver=installed(self.title)
+                    flags,manual=saved_launch(fonts.LOCAL/'auto-layout'/self.title,self.title,ver)
+                    if not flags and not sources(self.title,ver)[0]:
+                        self.message('没有可自动加载的 Hook。请先搜索并保存入口，或切换到手动 / OCR。')
+                        self.try_hook()
+                        return
                 except (OSError,ValueError) as exc:
                     self.message(str(exc),True)
                     return
@@ -410,7 +425,7 @@ if __name__ == '__main__':
         if len(sys.argv)==4 and sys.argv[1]=='--editor' and sys.argv[3] in MODES:
             panel=FontPanel(window,sys.argv[2],sys.argv[3],True)
         elif len(sys.argv)==3 and sys.argv[1]=='--library':
-            panel=FontPanel(window,sys.argv[2],target='auto-layout')
+            panel=FontPanel(window,sys.argv[2])
         else:
             panel=FontPanel(window)
     except (OSError, ValueError, RuntimeError) as exc:

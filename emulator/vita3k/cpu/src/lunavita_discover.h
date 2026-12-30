@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Optional VitaPilot-only, bounded, read-only Japanese text observations.
+// Bounded, read-only Japanese text observations for player searches and VitaPilot.
 #pragma once
 #include "lunavita_hook.h"
 #include <array>

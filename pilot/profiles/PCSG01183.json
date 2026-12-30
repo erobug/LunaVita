@@ -1,0 +1,74 @@
+[
+  {
+    "name": "title",
+    "box": [
+      0.18,
+      0.06,
+      0.8,
+      0.72
+    ],
+    "match": "3Oza5tLQz/PwzMzBke12aOny6eW2tsTV3MWVmavgkarm8crdxbHAusTFu9624p260NXX1MOyvcDW6PX47/KntrmrxbKzr7S+xuDn5ei2s6jU7ea7rKizs7LCzdbLsbyUvvDvtqGWraups8rLva+raMvLvb+Khp2mq7bGvcDRxZjNoMqfeH1/pKO9vr23n1JDt5vXwXR3boWhvrHBsZldcw==",
+    "limit": 10,
+    "delay": 1,
+    "press": "start",
+    "path": "bgm.mpk"
+  },
+  {
+    "name": "new",
+    "box": [
+      0.43,
+      0.55,
+      0.57,
+      0.76
+    ],
+    "match": "pZ6fq5yarbO1s6Sowb6otK2ztK26vLG8sbOxt727tLuJiYyWmqiZnbC0vczMtbC4e4CJg6e+r5SVmZy227WrsXWni6PGy7G4qaSqtcyxrrFxmY2go6ynqa+tsL/Csq60bm5zd3uPj4+Ulp3T36qvtWtpeJyfiIORoKKp1tminqFoZnqonrmps6W5t73DoaKiZmh1kpWem5GkpbXBv6GzyQ==",
+    "limit": 10,
+    "delay": 2,
+    "press": "circle"
+  },
+  {
+    "name": "story",
+    "box": [
+      0.285,
+      0.475,
+      0.62,
+      0.53
+    ],
+    "match": "AAAAAAAAAAABAAEAAAAAAAICAgwfGAIAGzlEFQAAAAA/M1ZnPFUgAhopeCMTAAAACgcOOGkzNhgoX2RiQwAAAAEBACMqMhcbJ11fM1dOe2kLCwAZQj4jGhxkZTUgJgEBKj0lIndeOw0cMGQ+ACcAADI3PjpfPygcHDt7PQAAAAAAAAABAQEABQgJDwEAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    "limit": 5,
+    "delay": 4,
+    "press": "circle",
+    "path": "script.mpk",
+    "dialogue": true,
+    "text_sha256": "2db5ac6c83e83b6c701075be8ef32cd1851e48b12ce778012f15d7b413c1de15"
+  },
+  {
+    "name": "second",
+    "box": [
+      0.095,
+      0.33,
+      0.734,
+      0.38
+    ],
+    "match": "AAYUEAgOCAkHIAwKCgEHCAoTMDgbOhUuJUk5HSkAKBsrNT0ZDSI2Mi45ICBeGUQwLkQvLBdAIic/VyQtKDZFJh46OC8OQCQUQDQyFCcpKhggNDUiDhs1ETFEQBY4HC4rGzcuFxoeSzgaMkopUSo7SRUjPCcfJ0FYN0dCG0kjOUAAAgcFCwQFAwQKBQQEAQQLAAAAAAAAAAAAAAAAAAAAAA==",
+    "limit": 5,
+    "delay": 13,
+    "press": "circle",
+    "dialogue": true,
+    "text_sha256": "651b5efbf0dfb2fa6e0ff5e2a94ea0008fdd9de7d600f661c55c6345699e7dbc"
+  },
+  {
+    "name": "third",
+    "delay": 8,
+    "dialogue": true,
+    "box": [
+      0.095,
+      0.455,
+      0.56,
+      0.51
+    ],
+    "match": "CAEDABUBCQEDAAEBAQABAC4hJQ5kHEQhMQYpHx4lFQkeHGU5Wk09ODFXRyAPJUEXO0JFOnQxTztCLyMQOChNJx8cOiNNGD0hPyMtLxdOOCYPE0kyQyEtK00mK0kqQDokEBRIUWExKzNWNhIzKFRGIVQVJkRZTk8sPCZHLkQ9NDUGBQcDFgQUBwUACwgHBgIOAAAAAAAAAAAAAAAAAAAAAA==",
+    "limit": 5,
+    "text_sha256": "f3558c787a3bad14cdd1ff89217f7ee5a34a2c4b28365e2f5600e516d2d3bd6f"
+  }
+]

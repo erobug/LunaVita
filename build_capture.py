@@ -69,7 +69,8 @@ for path in paths:
     obj = out/(src.stem+'.obj')
     if universal:
         opts += ' /DLUNAVITA_UNIVERSAL'
-        if pilot and path.startswith(('cpu/', 'kernel/')):
+        # Only an explicit, offline search sets LUNAVITA_DISCOVER at runtime.
+        if path.startswith(('cpu/', 'kernel/')):
             opts += ' /DLUNAVITA_DISCOVER'
         if path.startswith('cpu/'):
             opts += f' /I"{old.parent}"'

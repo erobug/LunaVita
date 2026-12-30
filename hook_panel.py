@@ -1,23 +1,26 @@
-"""Select an existing guest text source and compare raw lines before playing."""
+"""Find guest text sources and compare raw lines before playing."""
 from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
 import queue
+import re
 import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 import font_menu
 import hook_profiles as profiles
+import hook_search
 import luna_hook
 from launch_qr import UX
 from style_controls import ACCENT, BG, FONT, INK
 
 DEFAULT='跟随入口'
+MUTED='#55677c'
 FILTERS={'plain':'不处理','kana':'半角假名转平假名','symbols':'去除特殊符号',
          'format':'清除格式控制码','brackets':'清除方括号控制码'}
 ERRORS=(OSError,ValueError,KeyError,TypeError,IndexError,AttributeError)
@@ -88,9 +91,12 @@ def sources(title,ver):
 
 def candidates(title,ver,run):
     base,size,rows=profiles.discovery(title,ver,run,True)
-    return [Source(run+'#'+str(i),f"#{i}   {s['guest_pc']}   {s['register']}   {s['codec']}   ·   {len(s['samples'])} 个停点",
+    def caption(name):
+        return re.sub(r'^(part|page)(\d+)$',lambda m:('段 ' if m[1]=='part' else '标记 ')+m[2],name)
+    return [Source(run+'#'+str(i),f"#{i}   {s['register']}   {s['codec']}   ·   {s['distinct']} 种文本   "
+                   +' '.join(next(reversed(s['samples'].values())).split())[:15],
                    ('--from-run',run,'--candidate',str(i),'--blind'),(s,),
-                   '\n'.join(f'{k}    {v}' for k,v in s['samples'].items()),(base,size))
+                   '\n'.join(f'{caption(k)}    {v}' for k,v in s['samples'].items()),(base,size))
             for i,s in enumerate(rows,1)]
 
 
@@ -174,9 +180,10 @@ class HookPanel:
         self.ver=installed(title)
         self.running=False
         self.changed=False
+        self.saved=False
         self.fixed,errors=sources(title,self.ver)
         self.runs=[p.name for p in sorted((profiles.ROOT/'pilot/runs').glob(title+'-*'),reverse=True)
-                   if (p/'work/samples.tsv').is_file()]
+                   if (p/'work/samples.tsv').is_file() and (p/'events.jsonl').is_file()]
         selected=None
         try:
             selected=restore(folder,title,self.ver)
@@ -210,7 +217,15 @@ class HookPanel:
             box.pack(side='left',fill='x',expand=True)
             box.bind('<<ComboboxSelected>>',fn)
             setattr(self,attr,box)
-        self.group['values']=['内置与本机验证记录',*['盲排  ·  '+run for run in self.runs]]
+        self.groups()
+        row=tk.Frame(body,bg=BG)
+        row.pack(fill='x')
+        label(row,'筛选').pack(side='left',padx=(0,px(12)))
+        self.query=tk.StringVar()
+        self.find=ttk.Entry(row,textvariable=self.query,font=(FONT,10),width=20)
+        self.find.pack(side='left',fill='x',expand=True)
+        self.count=label(row,'',MUTED,9)
+        self.count.pack(side='left',padx=(px(8),0))
         fields=tk.Frame(body,bg=BG)
         fields.pack(fill='x',pady=px(6))
         for i,(name,attr,width) in enumerate([('参数寄存器','reg',11),('文本编码','codec',12),('过滤方式','kind',21)]):
@@ -227,14 +242,16 @@ class HookPanel:
         self.output=ScrolledText(body,width=54,height=7,font=(FONT,10),wrap='char',relief='flat',
                                  padx=px(10),pady=px(8),bg='#141e34',fg='#daeeef',state='disabled')
         self.output.pack(fill='both',pady=px(8))
-        label(body,'试跑只看原文，不联网、不隐字。关闭游戏后可换参数重试。\n保存后可选离线、混合或纯实时翻译。首次在线使用需确认取词。','#55677c',9).pack(fill='x')
+        label(body,'搜索和试跑均离线，不隐藏原文。关闭游戏后可换入口。\n保存后可选离线、混合或纯实时翻译。首次在线使用需确认取词。',MUTED,9).pack(fill='x')
         self.status=label(body,'',ACCENT,9)
         self.status.configure(wraplength=px(490))
         self.status.pack(fill='x',pady=px(6))
         actions=tk.Frame(body,bg=BG)
         actions.pack(fill='x')
+        self.scan=button('自动搜索 Hook',self.search,True)
+        self.scan.pack(side='left')
         self.auto=button('恢复自动',self.clear)
-        self.auto.pack(side='left')
+        self.auto.pack(side='left',padx=px(6))
         self.save=button('保存用于启动',self.apply,True)
         self.save.pack(side='right')
         self.start=button('只看原文试跑',self.preview)
@@ -242,6 +259,7 @@ class HookPanel:
         group=selected[0].key.split('#')[0] if selected else ''
         self.group.current(self.runs.index(group)+1 if group in self.runs else int(not self.fixed and bool(self.runs)))
         self.load()
+        self.query.trace_add('write',self.filter_rows)
         if selected and selected[0] in self.options:
             self.site.current(self.options.index(selected[0]))
             self.reset(values=selected[1])
@@ -263,14 +281,32 @@ class HookPanel:
         area.see('end')
         area.configure(state='disabled')
 
+    def groups(self):
+        self.group['values']=['内置与本机验证记录',*['搜索记录  ·  '+run for run in self.runs]]
+
     def load(self,event=None):
         group=self.group.current()
-        self.options=[]
+        self.rows=[]
         self.status.configure(text='',fg=ACCENT)
         try:
-            self.options=candidates(self.title,self.ver,self.runs[group-1]) if group else self.fixed
+            self.rows=candidates(self.title,self.ver,self.runs[group-1]) if group else self.fixed
         except ERRORS:
             self.status.configure(text='该次采样不完整或版本不符，请改选其他来源。',fg='#993e27')
+        self.filter_reset()
+
+    def filter_reset(self):
+        if self.query.get():
+            self.query.set('')
+        else:
+            self.filter_rows()
+
+    def filter_rows(self,*_):
+        needle=self.query.get().strip()
+        self.options=self.rows
+        if needle and self.group.current():
+            self.options=[s for s in self.rows if
+                          any(needle in value for value in s.sites[0]['samples'].values())]
+        self.count.configure(text=f'日文片段  ·  {len(self.options)} / {len(self.rows)}' if self.group.current() else '仅筛选搜索记录')
         self.site['values']=[s.label for s in self.options]
         self.site.set('')
         if self.options:
@@ -282,6 +318,8 @@ class HookPanel:
             enabled=self.options and (field in (self.site,self.reg) or len(self.current().sites)==1)
             field.configure(state='readonly' if enabled and not self.running else 'disabled')
         self.group.configure(state='disabled' if self.running else 'readonly')
+        self.find.configure(state='normal' if self.group.current() and self.rows and not self.running else 'disabled')
+        self.scan.configure(state='disabled' if self.running else 'normal')
         self.auto.configure(state='disabled' if self.running else 'normal')
         for b in (self.start,self.save):
             b.configure(state='normal' if self.options and not self.running else 'disabled')
@@ -295,7 +333,8 @@ class HookPanel:
             for box in (self.reg,self.codec,self.kind):
                 box.set('')
             self.hint.configure(text='没有可用入口')
-            self.output_text('请先用 VitaPilot 探测同版本游戏，或改用 Universal 画面识别。',True)
+            self.output_text('没有匹配的样本。试试更短的日文，或清空筛选。' if self.rows else
+                             '点「自动搜索 Hook」启动游戏，推进几句对白后关闭游戏。\n搜索会列出候选和原文。找不到正文时可用手动 / OCR。',True)
             return
         src=self.current()
         reg,codec,kind=values or src.defaults()
@@ -339,7 +378,74 @@ class HookPanel:
             self.status.configure(text=str(exc),fg='#993e27')
             return
         self.changed=True
+        self.saved=bool(data)
         self.close()
+
+    def search(self):
+        if self.running or not messagebox.askokcancel('自动搜索 Hook',
+                '请先备份存档并退出原版。游戏可能自动保存。\n\n'
+                '正常进入剧情，推进 3–6 句，每句停留约 2 秒，再关闭游戏。\n'
+                '搜索可能让游戏变慢。原文样本仅保存在本机，请勿上传。\n\n'
+                '现在启动游戏？',parent=self.win):
+            return
+        self.running=True
+        self.enable()
+        updates=queue.SimpleQueue()
+        mark=threading.Event()
+        self.scan.configure(text='标记本句',state='normal',command=mark.set)
+        self.status.configure(text='等待游戏启动…',fg=ACCENT)
+        self.output_text('推进 3–6 句对白，每句停留约 2 秒，然后关闭游戏。\n\n'
+                         '默认自动分段。也可以在每句显示完整时点「标记本句」。\n'
+                         '有至少两次不同的标记时，只按标记分析。\n'
+                         '分析完成后，可输入画面中的日文片段筛选入口。',True)
+        def work():
+            try:
+                run,limited=hook_search.search(self.title,self.ver,mark,
+                    lambda *data:updates.put(('progress',data)))
+                updates.put(('analyzing',None))
+                rows=candidates(self.title,self.ver,run)
+                updates.put(('done',(run,limited,rows)))
+            except Exception as exc:
+                updates.put(('error',str(exc)))
+        def poll():
+            while True:
+                try:
+                    event,data=updates.get_nowait()
+                except queue.Empty:
+                    self.win.after(120,poll)
+                    return
+                if event=='progress':
+                    n,m,limit=data
+                    self.status.configure(text='已达到采样上限，请关闭游戏查看结果。' if limit else
+                        f'搜索中   ·   自动分段 {n}   ·   已标记 {m}   ·   关闭游戏后分析')
+                    if limit:
+                        self.scan.configure(state='disabled')
+                elif event=='analyzing':
+                    self.status.configure(text='正在分析本机样本…')
+                    self.scan.configure(state='disabled')
+                else:
+                    break
+            self.running=False
+            self.scan.configure(text='自动搜索 Hook',command=self.search)
+            if event=='error':
+                self.reset()
+                self.status.configure(text='搜索失败，原选择未变。'+data,fg='#993e27')
+                return
+            run,limited,self.rows=data
+            self.runs.insert(0,run)
+            self.groups()
+            self.group.current(1)
+            self.filter_reset()
+            if self.rows:
+                from discover import dialogue_score
+                message=('候选未经验证，请用日文片段筛选，再试跑核对连续对白。'
+                         if dialogue_score(self.rows[0].sites[0])[0]>=2 else
+                         '未识别到连续对白，可能只有菜单或乱码。请核对原文，或在剧情中再搜。')
+            else:
+                message='未找到候选。请更换场景重搜，或使用手动 / OCR。'
+            self.status.configure(text=('已到采样上限。' if limited else '')+message,fg=ACCENT)
+        threading.Thread(target=work,daemon=True).start()
+        poll()
 
     def preview(self):
         flags=self.current().arguments(*self.values())
@@ -392,7 +498,7 @@ class HookPanel:
 
     def close(self):
         if self.running:
-            self.status.configure(text='请先关闭试跑中的游戏窗口。')
+            self.status.configure(text='请先关闭游戏窗口并等待本轮结束。')
         else:
             self.win.destroy()
 

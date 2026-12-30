@@ -26,6 +26,8 @@ VitaPilot 实测 PCSG00611 开场自动定位字幕，第一句停留时从默�
 
 ## 无固定规则时的入口搜索
 
+普通版也可[自动搜索 Hook](GUIDE.md#自动搜索-hook)。玩家在本机推进几句后，程序对采样记录分段、排列候选，允许用日文片段筛选各段留存的原文。筛选只处理这一轮已有的样本。保留 VitaPilot 的独立路线复测流程。PCSG00829 和 PCSG01183 的结果见[本机验证](DISCOVERY.md#本机验证)。
+
 核对 fork 的 [hookfinder.cc](https://github.com/erobug/LunaTranslator/blob/0266c8402cce6ea6d7e51d0398fb1cd1ddf9177b/src/NativeImpl/LunaHook/LunaHook/hookfinder.cc#L269-L307)，默认分支文件与 0266c84 相同。Luna 的 JIT 搜索检查模拟器参数、记录地址和样本，并另有按已知文字搜索的路径。LunaVita 复用检查参数和对照文本的思路，利用自己的模拟器测试构建，在游戏主程序常见的函数入口检查 R0 至 R3。VitaPilot 提供按键前的画面边界，用来剔除预读、过时文本和高频杂项。详见[实现范围与验证结果](DISCOVERY.md)。
 
 ## 原字隐藏
